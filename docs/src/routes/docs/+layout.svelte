@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
-	import type { NavGroup } from '$lib/types';
+	import type { NavGroup } from '#lib/types.ts';
 
 	interface Props {
 		data: {
@@ -36,10 +36,10 @@
 					{#each group.items as item (item.slug)}
 						<li>
 							<a
-								href="{base}/docs/{item.slug}"
+								href={resolve('/docs/[slug]', { slug: item.slug })}
 								class={[
 									'nav-item-link',
-									{ active: page.url.pathname.replace(/\/$/, '') === `${base}/docs/${item.slug}` }
+									{ active: page.params.slug === item.slug }
 								]}
 								onclick={() => (mobileOpen = false)}
 							>

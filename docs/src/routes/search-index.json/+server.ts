@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { buildSearchIndex } from '$lib/docs.server';
+import { buildSearchIndex } from '#lib/docs.server.ts';
 
 export const prerender = true;
 

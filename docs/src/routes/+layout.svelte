@@ -1,8 +1,8 @@
 <script lang="ts">
 	import '../app.css';
-	import { base } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
-	import SearchModal from '$lib/components/SearchModal.svelte';
+	import SearchModal from '#lib/components/SearchModal.svelte';
 
 	interface Props {
 		children: Snippet;
@@ -66,7 +66,7 @@
 				</svg>
 			</button>
 
-			<a href="{base}/" class="brand-link">
+			<a href={resolve('/')} class="brand-link">
 				<span class="brand-mark">b</span>
 				<span>bridge</span>
 			</a>
@@ -83,8 +83,8 @@
 				<span class="kbd-hint">⌘K</span>
 			</button>
 
-			<a href="{base}/docs/introduction" class="header-nav-link">Docs</a>
-			<a href="{base}/llms.txt" class="header-nav-link">llms.txt</a>
+			<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="header-nav-link">Docs</a>
+			<a href={resolve('/llms.txt')} class="header-nav-link">llms.txt</a>
 			<a
 				href="https://github.com/codedbyshoe/bridge"
 				target="_blank"

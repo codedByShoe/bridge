@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { resolve } from '$app/paths';
 </script>
 
 <svelte:head>
@@ -21,8 +21,8 @@
 				<code>goose</code> databases, and ship typed SvelteKit frontends inside a single executable.
 			</p>
 			<div class="hero-ctas">
-				<a href="{base}/docs/introduction" class="btn-primary">Read the Documentation →</a>
-				<a href="{base}/docs/routing" class="btn-secondary">Explore httpx</a>
+				<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="btn-primary">Read the Documentation →</a>
+				<a href={resolve('/docs/[slug]', { slug: 'routing' })} class="btn-secondary">Explore httpx</a>
 			</div>
 		</div>
 

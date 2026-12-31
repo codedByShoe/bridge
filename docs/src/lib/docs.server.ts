@@ -345,7 +345,10 @@ export function buildSearchIndex(): SearchEntry[] {
 	return entries;
 }
 
-export function buildLlmsIndex(basePath = ''): string {
+export function buildLlmsIndex(
+	resolveDocUrl: (slug: string) => string = (s) => `/docs/${s}`,
+	fullDocsUrl = '/llms-full.txt'
+): string {
 	const docs = loadRawDocs();
 	const lines: string[] = [
 		'# bridge (github.com/codedbyshoe/bridge)',
@@ -357,15 +360,10 @@ export function buildLlmsIndex(basePath = ''): string {
 	];
 
 	for (const doc of docs) {
-		lines.push(`- [${doc.meta.title}](${basePath}/docs/${doc.meta.slug}): ${doc.meta.description}`);
+		lines.push(`- [${doc.meta.title}](${resolveDocUrl(doc.meta.slug)}): ${doc.meta.description}`);
 	}
 
-	lines.push(
-		'',
-		'## Full Context Feed',
-		'',
-		`- [Complete Documentation (Single File)](${basePath}/llms-full.txt)`
-	);
+	lines.push('', '## Full Context Feed', '', `- [Complete Documentation (Single File)](${fullDocsUrl})`);
 	return lines.join('\n') + '\n';
 }
 

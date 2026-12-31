@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { base } from '$app/paths';
-	import type { SearchEntry } from '$lib/types';
+	import { resolve } from '$app/paths';
+	import type { SearchEntry } from '#lib/types.ts';
 
 	interface Props {
 		open: boolean;
@@ -21,7 +21,7 @@
 			query = '';
 			selectedIdx = 0;
 			if (!loaded) {
-				fetch(`${base}/search-index.json`)
+				fetch(resolve('/search-index.json'))
 					.then((r) => r.json())
 					.then((data: SearchEntry[]) => {
 						entries = data;
@@ -65,9 +65,8 @@
 	});
 
 	function selectResult(entry: SearchEntry) {
-		const target = entry.anchor
-			? `${base}/docs/${entry.slug}#${entry.anchor}`
-			: `${base}/docs/${entry.slug}`;
+		const pageUrl = resolve('/docs/[slug]', { slug: entry.slug });
+		const target = entry.anchor ? `${pageUrl}#${entry.anchor}` : pageUrl;
 		onclose();
 		goto(target);
 	}

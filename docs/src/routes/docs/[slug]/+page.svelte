@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { base } from '$app/paths';
-	import type { DocPage } from '$lib/types';
+	import { resolve } from '$app/paths';
+	import type { DocPage } from '#lib/types.ts';
 
 	interface Props {
 		data: {
@@ -118,13 +118,13 @@
 
 	<nav class="doc-pager" aria-label="Chapter pagination">
 		{#if data.doc.prev}
-			<a href="{base}/docs/{data.doc.prev.slug}" class="pager-card prev">
+			<a href={resolve('/docs/[slug]', { slug: data.doc.prev.slug })} class="pager-card prev">
 				<span class="pager-dir">← Previous</span>
 				<span class="pager-title">{data.doc.prev.title}</span>
 			</a>
 		{/if}
 		{#if data.doc.next}
-			<a href="{base}/docs/{data.doc.next.slug}" class="pager-card next">
+			<a href={resolve('/docs/[slug]', { slug: data.doc.next.slug })} class="pager-card next">
 				<span class="pager-dir">Next →</span>
 				<span class="pager-title">{data.doc.next.title}</span>
 			</a>

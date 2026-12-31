@@ -1,4 +1,4 @@
-import { buildLlmsFull } from '$lib/docs.server';
+import { buildLlmsFull } from '#lib/docs.server.ts';
 
 export const prerender = true;
 

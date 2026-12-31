@@ -1,4 +1,4 @@
-import { getNavGroups } from '$lib/docs.server';
+import { getNavGroups } from '#lib/docs.server.ts';
 
 export const prerender = true;
 
