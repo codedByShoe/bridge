@@ -1,0 +1,157 @@
+<script lang="ts">
+	import { base } from '$app/paths';
+	import type { DocPage } from '$lib/types';
+
+	interface Props {
+		data: {
+			doc: DocPage;
+		};
+	}
+
+	let { data }: Props = $props();
+
+	let activeHeadingId = $state('');
+	let articleEl = $state<HTMLElement | null>(null);
+
+	const h2Headings = $derived(data.doc.headings.filter((h) => h.level === 2));
+
+	$effect(() => {
+		// Re-bind heading observer whenever the current chapter changes
+		const headings = data.doc.headings;
+		if (!articleEl || headings.length === 0) {
+			activeHeadingId = '';
+			return;
+		}
+
+		activeHeadingId = headings[0].id;
+
+		const elements = headings
+			.map((h) => document.getElementById(h.id))
+			.filter((el): el is HTMLElement => el !== null);
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					if (entry.isIntersecting) {
+						activeHeadingId = entry.target.id;
+						break;
+					}
+				}
+			},
+			{
+				rootMargin: '-80px 0px -70% 0px',
+				threshold: 0
+			}
+		);
+
+		for (const el of elements) {
+			observer.observe(el);
+		}
+
+		return () => observer.disconnect();
+	});
+
+	async function handleArticleClick(e: MouseEvent) {
+		const target = e.target as HTMLElement | null;
+		const btn = target?.closest<HTMLButtonElement>('.copy-code-btn');
+		if (!btn) return;
+
+		const encoded = btn.dataset.code;
+		if (!encoded) return;
+
+		try {
+			const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+			const decoded = new TextDecoder().decode(bytes);
+			await navigator.clipboard.writeText(decoded);
+
+			const label = btn.querySelector('.copy-label');
+			btn.classList.add('copied');
+			if (label) label.textContent = 'Copied';
+
+			setTimeout(() => {
+				btn.classList.remove('copied');
+				if (label) label.textContent = 'Copy';
+			}, 1600);
+		} catch {
+			// clipboard unavailable
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>{data.doc.title} — bridge Documentation</title>
+	<meta name="description" content={data.doc.description} />
+</svelte:head>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article class="docs-main" bind:this={articleEl} onclick={handleArticleClick}>
+	<header class="doc-header">
+		<div class="doc-eyebrow">
+			<span>{data.doc.section}</span>
+			{#if data.doc.packageBadge}
+				<span class="doc-pkg-badge">github.com/codedbyshoe/bridge/{data.doc.packageBadge}</span>
+			{/if}
+		</div>
+		<h1 class="doc-title">{data.doc.title}</h1>
+		{#if data.doc.description}
+			<p class="doc-lead">{data.doc.description}</p>
+		{/if}
+	</header>
+
+	{#if h2Headings.length > 1}
+		<ul class="chapter-jump-list" aria-label="Chapter sections">
+			{#each h2Headings as h (h.id)}
+				<li>
+					<a href="#{h.id}" class="chapter-jump-link">
+						<span class="chapter-jump-hash">#</span>
+						<span>{h.text}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	<div class="prose">
+		{@html data.doc.html}
+	</div>
+
+	<nav class="doc-pager" aria-label="Chapter pagination">
+		{#if data.doc.prev}
+			<a href="{base}/docs/{data.doc.prev.slug}" class="pager-card prev">
+				<span class="pager-dir">← Previous</span>
+				<span class="pager-title">{data.doc.prev.title}</span>
+			</a>
+		{/if}
+		{#if data.doc.next}
+			<a href="{base}/docs/{data.doc.next.slug}" class="pager-card next">
+				<span class="pager-dir">Next →</span>
+				<span class="pager-title">{data.doc.next.title}</span>
+			</a>
+		{/if}
+	</nav>
+</article>
+
+<aside class="docs-toc" aria-label="On this page">
+	{#if data.doc.headings.length > 0}
+		<h2 class="toc-heading">On this page</h2>
+		<ul class="toc-list">
+			{#each data.doc.headings as heading (heading.id)}
+				<li>
+					<a
+						href="#{heading.id}"
+						class={[
+							'toc-link',
+							{
+								'depth-3': heading.level === 3,
+								active: activeHeadingId === heading.id
+							}
+						]}
+					>
+						{heading.text}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</aside>

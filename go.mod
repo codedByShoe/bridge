@@ -1,3 +1,3 @@
-module github.com/codedbyshoe/go-web
+module github.com/codedbyshoe/bridge
 
 go 1.27
