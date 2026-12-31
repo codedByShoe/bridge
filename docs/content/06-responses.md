@@ -71,7 +71,7 @@ If a route *always* returns a fixed non-200 status code (such as `201 Created` o
 
 ## JSON Serialization with `encoding/json/v2`
 
-Any `Body` field whose type is not `[]byte`, `string`, or `io.Reader` is serialized as `Content-Type: application/json` using Go 1.27's standard `encoding/json/v2` package.
+Any `Body` field whose type is not `[]byte`, `string`, or `io.Reader` is serialized as `Content-Type: application/json` using the standard `encoding/json/v2` package.
 
 This solves two classic pain points in Go web services automatically:
 

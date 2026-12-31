@@ -105,7 +105,7 @@ type ExportReportInput struct {
 
 ## JSON Request Bodies (`encoding/json/v2`)
 
-Declare a field named `Body` on your input struct to decode JSON payloads automatically using Go 1.27's standard `encoding/json/v2` engine:
+Declare a field named `Body` on your input struct to decode JSON payloads automatically using the standard `encoding/json/v2` engine:
 
 ```go title="Strict JSON Body Binding"
 type UpdateProfileInput struct {
@@ -161,7 +161,7 @@ func handleStripeWebhook(ctx context.Context, in *StripeWebhookInput) (*httpx.Em
 
 Anonymous embedded structs are flattened recursively during precompilation, making it effortless to share common query or header mixins across dozens of endpoints.
 
-`httpx` ships with a built-in `httpx.Pagination` struct (`page` defaulting to `1`, `per_page` defaulting to `20`, validated between `1` and `100`, with `Limit()` and `Offset()` SQL helpers). Thanks to **Go 1.27 promoted field keys in composite literals**, you can even construct embedded inputs flatly in tests:
+`httpx` ships with a built-in `httpx.Pagination` struct (`page` defaulting to `1`, `per_page` defaulting to `20`, validated between `1` and `100`, with `Limit()` and `Offset()` SQL helpers). Because promoted field keys are supported in composite literals, you can even construct embedded inputs flatly in tests:
 
 ```go title="Composing httpx.Pagination"
 type ListUsersInput struct {
@@ -179,7 +179,7 @@ func listUsers(ctx context.Context, in *ListUsersInput) (*ListUsersOutput, error
 	// ...
 }
 
-// Go 1.27: promoted fields Page and PerPage work directly in struct literals!
+// Promoted fields Page and PerPage work directly in struct literals:
 testInput := &ListUsersInput{Page: 2, PerPage: 50, Role: "admin"}
 ```
 

@@ -237,12 +237,58 @@ async function renderMarkdown(markdown: string): Promise<{ html: string; heading
 	<div class="callout-badge">${cfg.label}</div>
 	<div class="callout-content">${restHtml}</div>
 </aside>\n`;
+			},
+
+			table(token) {
+				let headerCells = '';
+				for (const cell of token.header) {
+					const align = cell.align ? ` style="text-align:${cell.align}"` : '';
+					headerCells += `<th${align}>${this.parser.parseInline(cell.tokens)}</th>`;
+				}
+				let bodyRows = '';
+				for (const row of token.rows) {
+					let rowCells = '';
+					for (const cell of row) {
+						const align = cell.align ? ` style="text-align:${cell.align}"` : '';
+						rowCells += `<td${align}>${this.parser.parseInline(cell.tokens)}</td>`;
+					}
+					bodyRows += `<tr>${rowCells}</tr>`;
+				}
+				const tbody = bodyRows ? `<tbody>${bodyRows}</tbody>` : '';
+				return `<div class="table-wrap"><table><thead><tr>${headerCells}</tr></thead>${tbody}</table></div>\n`;
 			}
 		}
 	});
 
 	const html = await instance.parse(markdown);
 	return { html, headings };
+}
+
+export async function renderCodeFrame(code: string, lang: string, title = ''): Promise<string> {
+	const highlighter = await getHighlighter();
+	const highlighted = highlighter.codeToHtml(code.trim(), {
+		lang,
+		themes: {
+			light: 'github-light-default',
+			dark: 'github-dark-default'
+		},
+		defaultColor: false
+	});
+	const encoded = Buffer.from(code.trim(), 'utf-8').toString('base64');
+	const headerLeft = title
+		? `<span class="code-filename">${escapeHtml(title)}</span>`
+		: `<span class="code-lang">${escapeHtml(lang)}</span>`;
+	const langPill = title ? `<span class="code-lang-pill">${escapeHtml(lang)}</span>` : '';
+
+	return `<div class="code-frame" style="margin: 0;">
+	<div class="code-header">
+		<div class="code-header-meta">${headerLeft}${langPill}</div>
+		<button type="button" class="copy-code-btn" data-code="${encoded}" aria-label="Copy code snippet">
+			<span class="copy-label">Copy</span>
+		</button>
+	</div>
+	<div class="code-body">${highlighted}</div>
+</div>`;
 }
 
 export function getNavGroups(): NavGroup[] {
@@ -353,7 +399,7 @@ export function buildLlmsIndex(
 	const lines: string[] = [
 		'# bridge (github.com/codedbyshoe/bridge)',
 		'',
-		'> Go 1.27+ single-binary web application toolkit and project scaffolder designed for human readability and deterministic AI-agent code generation.',
+		'> Single-binary Go web application toolkit and project scaffolder designed for human readability and deterministic AI-agent code generation.',
 		'',
 		'## Documentation Chapters',
 		''
@@ -371,7 +417,7 @@ export function buildLlmsFull(): string {
 	const docs = loadRawDocs();
 	const parts: string[] = [
 		'# bridge — Complete Technical Documentation',
-		'Module: github.com/codedbyshoe/bridge (Go 1.27+)',
+		'Module: github.com/codedbyshoe/bridge',
 		''
 	];
 

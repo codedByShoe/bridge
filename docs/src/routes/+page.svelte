@@ -1,59 +1,67 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+
+	interface Props {
+		data: {
+			heroCodeHtml: string;
+		};
+	}
+
+	let { data }: Props = $props();
+
+	async function handleHeroClick(e: MouseEvent) {
+		const target = e.target as HTMLElement | null;
+		const btn = target?.closest<HTMLButtonElement>('.copy-code-btn');
+		if (!btn?.dataset.code) return;
+
+		try {
+			const bytes = Uint8Array.from(atob(btn.dataset.code), (c) => c.charCodeAt(0));
+			await navigator.clipboard.writeText(new TextDecoder().decode(bytes));
+			const label = btn.querySelector('.copy-label');
+			btn.classList.add('copied');
+			if (label) label.textContent = 'Copied';
+			setTimeout(() => {
+				btn.classList.remove('copied');
+				if (label) label.textContent = 'Copy';
+			}, 1600);
+		} catch {
+			// clipboard unavailable
+		}
+	}
 </script>
 
 <svelte:head>
-	<title>bridge — Go 1.27+ Web Toolkit for Humans & AI Agents</title>
+	<title>bridge — Go Web Toolkit for Humans & AI Agents</title>
 	<meta
 		name="description"
-		content="Opinionated Go 1.27+ single-binary web toolkit and project scaffolder built for human readability and consistent AI-agent code generation."
+		content="Opinionated Go single-binary web toolkit and project scaffolder built for human readability and consistent AI-agent code generation."
 	/>
 </svelte:head>
 
 <main class="hero-wrap">
 	<section class="hero-grid">
-		<div>
-			<div class="hero-kicker">Go 1.27+ · Single Binary · Zero-Dep Core</div>
+		<div class="hero-copy">
+			<div class="hero-kicker">Single Binary · Typed HTTP · Zero-Dep Core</div>
 			<h1 class="hero-title">Web software shaped for humans and AI agents alike.</h1>
 			<p class="hero-subtitle">
-				<strong>bridge</strong> gives Go 1.27+ web applications one canonical way to route requests,
+				<strong>bridge</strong> gives Go web applications one canonical way to route requests,
 				validate inputs, render RFC&nbsp;9457 errors, run embedded <code>sqlc</code> +
 				<code>goose</code> databases, and ship typed SvelteKit frontends inside a single executable.
 			</p>
 			<div class="hero-ctas">
-				<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="btn-primary">Read the Documentation →</a>
-				<a href={resolve('/docs/[slug]', { slug: 'routing' })} class="btn-secondary">Explore httpx</a>
+				<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="btn-primary">
+					Read the Documentation →
+				</a>
+				<a href={resolve('/docs/[slug]', { slug: 'routing' })} class="btn-secondary">
+					Explore httpx
+				</a>
 			</div>
 		</div>
 
-		<div class="code-frame" style="margin: 0;">
-			<div class="code-header">
-				<div class="code-header-meta">
-					<span class="code-filename">internal/users/handler.go</span>
-					<span class="code-lang-pill">go 1.27</span>
-				</div>
-			</div>
-			<div class="code-body">
-				<pre><code>r := httpx.New()
-api := r.Group("/api/v1")
-
-// Go 1.27 generic methods directly on *Router and *Group
-api.Post("/users", createUser)
-
-func createUser(ctx context.Context, in *CreateUserInput) (*CreateUserOutput, error) &#123;
-	user, err := queries.CreateUser(ctx, in.Body.Email)
-	if errors.Is(err, ErrDuplicateEmail) &#123;
-		return nil, httpx.Conflict("email is already registered")
-	&#125;
-	if err != nil &#123;
-		return nil, err // Logged via slog, masked as safe 500 Problem JSON
-	&#125;
-	return &amp;CreateUserOutput&#123;
-		Status: http.StatusCreated,
-		Body:   user,
-	&#125;, nil
-&#125;</code></pre>
-			</div>
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="hero-code-col" onclick={handleHeroClick}>
+			{@html data.heroCodeHtml}
 		</div>
 	</section>
 

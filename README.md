@@ -1,13 +1,21 @@
 # bridge
 
-`bridge` (`github.com/codedbyshoe/bridge`) is an opinionated **Go 1.27+** web toolkit and project scaffolder built to bridge the gap between human maintainability and consistent, token-efficient AI-agent code generation—while prioritizing **true single-binary deployments**.
+`bridge` (`github.com/codedbyshoe/bridge`) is an opinionated Go web toolkit and project scaffolder built to bridge the gap between human maintainability and consistent, token-efficient AI-agent code generation—while prioritizing **true single-binary deployments**.
 
 ## Core Principles
 
 - **One Canonical Way**: Eliminate ambiguity so both humans and AI coding agents write uniform handlers, validation, error responses, database transactions, and frontend data calls.
-- **Go 1.27+ Native**: Takes full advantage of Go 1.27 generic methods (`r.Get("/users/{id}", getUser)`), promoted embedded fields in composite literals, `encoding/json/v2` (`nil` slices serialize as `[]` out of the box), `net/http.ServeMux` wildcards, and `net/http.CrossOriginProtection`.
+- **Stdlib-First**: Built directly on `net/http.ServeMux`, generic route methods (`r.Get("/users/{id}", getUser)`), promoted embedded fields in composite literals, `encoding/json/v2` (`nil` slices serialize as `[]` out of the box), and `net/http.CrossOriginProtection`.
 - **Single-Binary First**: Embeds database migrations (`goose` + `embed.FS`) and static/prerendered frontend builds (`SvelteKit adapter-static` + `embed.FS`) into one self-contained Go executable.
 - **Fail Fast at Startup**: Route parameter bindings and defaults are precompiled at route registration time—mismatched `path:"..."` tags or invalid struct definitions fail immediately in `go test` rather than at runtime.
+
+## Installation
+
+Requires **Go 1.27 or newer**:
+
+```bash
+go get github.com/codedbyshoe/bridge
+```
 
 ## Package Roadmap
 

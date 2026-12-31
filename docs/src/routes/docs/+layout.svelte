@@ -12,23 +12,10 @@
 	}
 
 	let { data, children }: Props = $props();
-	let mobileOpen = $state(false);
-
-	$effect(() => {
-		const handler = (e: Event) => {
-			const custom = e as CustomEvent<boolean>;
-			mobileOpen = Boolean(custom.detail);
-		};
-		window.addEventListener('bridge:toggle-sidebar', handler);
-		return () => window.removeEventListener('bridge:toggle-sidebar', handler);
-	});
 </script>
 
 <div class="docs-shell">
-	<aside
-		class={['docs-sidebar', { 'mobile-open': mobileOpen }]}
-		aria-label="Documentation chapters"
-	>
+	<aside class="docs-sidebar" aria-label="Documentation chapters">
 		{#each data.navGroups as group (group.section)}
 			<div class="nav-group">
 				<h2 class="nav-group-title">{group.section}</h2>
@@ -37,11 +24,7 @@
 						<li>
 							<a
 								href={resolve('/docs/[slug]', { slug: item.slug })}
-								class={[
-									'nav-item-link',
-									{ active: page.params.slug === item.slug }
-								]}
-								onclick={() => (mobileOpen = false)}
+								class={['nav-item-link', { active: page.params.slug === item.slug }]}
 							>
 								<span>{item.title}</span>
 								{#if item.packageBadge}

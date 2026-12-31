@@ -4,7 +4,7 @@ title: Routing
 section: The Basics
 package: httpx
 order: 3
-description: Register typed Go 1.27 handlers, organize prefix groups, layer standard net/http middleware, and inspect route metadata.
+description: Register typed handlers, organize prefix groups, layer standard net/http middleware, and inspect route metadata.
 ---
 
 ## Creating a Router
@@ -38,11 +38,11 @@ func NewRouter(logger *slog.Logger) *httpx.Router {
 | `WithMaxBodyBytes(int64)` | `1 MiB` (`DefaultMaxBodyBytes`) | Maximum allowed request body size in bytes (`<= 0` disables limit). |
 | `WithErrorMapper(ErrorMapper)` | `nil` | Centralized hook mapping domain/database errors to `*httpx.Problem`. |
 | `WithAllowUnknownFields()` | Disabled (strict) | Permits unknown JSON object keys when unmarshaling request `Body` fields. |
-| `WithJSONOptions(...json.Options)` | `RejectUnknownMembers(true)` | Appends custom Go 1.27 `encoding/json/v2` marshal/unmarshal options. |
+| `WithJSONOptions(...json.Options)` | `RejectUnknownMembers(true)` | Appends custom `encoding/json/v2` marshal/unmarshal options. |
 
 ## Typed Route Methods
 
-Thanks to **Go 1.27 generic methods**, `Router` and `Group` expose typed HTTP verb methods directly on the receiver—with full Go compiler type inference for `In` and `Out`:
+`Router` and `Group` expose typed HTTP verb methods directly on the receiver—with full Go compiler type inference for `In` and `Out`:
 
 ```go title="Typed Registration"
 r := httpx.New()

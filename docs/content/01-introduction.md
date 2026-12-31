@@ -3,25 +3,25 @@ slug: introduction
 title: Introduction
 section: Prologue
 order: 1
-description: Why bridge exists, how it unifies human readability with AI-agent velocity, and how to build your first Go 1.27+ endpoint.
+description: Why bridge exists, how it unifies human readability with AI-agent velocity, and how to build your first endpoint.
 ---
 
 ## Why Bridge?
 
 Modern software development increasingly happens as a collaboration between human engineers and AI coding agents. While agents dramatically accelerate implementation, Go web projects frequently suffer from **architectural drift**: one endpoint parses JSON with `json.NewDecoder`, the next forgets to return after `http.Error`, a third invents a bespoke `{"error": "..."}` envelope, and a fourth leaks raw SQL errors straight to the browser.
 
-**bridge** (`github.com/codedbyshoe/bridge`) closes that gap. It provides a cohesive set of stdlib-first **Go 1.27+** packages and a project scaffolder designed around a simple premise: **when there is one clear, explicit, compiler-checked way to write each layer of a web application, AI agents generate remarkably consistent features—and humans remain completely at home maintaining the codebase years later.**
+**bridge** (`github.com/codedbyshoe/bridge`) closes that gap. It provides a cohesive set of stdlib-first Go packages and a project scaffolder designed around a simple premise: **when there is one clear, explicit, compiler-checked way to write each layer of a web application, AI agents generate remarkably consistent features—and humans remain completely at home maintaining the codebase years later.**
 
 > [!IMPORTANT]
 > Bridge is deliberately **not** an opaque framework that hides `net/http` behind proprietary context objects. Every router is an `http.Handler`, every middleware uses `func(http.Handler) http.Handler`, and every handler receives a standard `context.Context`.
 
 ## Design Pillars
 
-### Built Exclusively for Go 1.27+
+### Modern Standard Library Foundation
 
-By targeting **Go 1.27 and newer** without legacy compatibility shims, `bridge` takes advantage of language and standard library capabilities that fundamentally improve ergonomics:
+Without legacy compatibility shims, `bridge` builds directly on modern Go language and standard library capabilities:
 
-- **Generic Methods on Receivers**: Go 1.27 allows methods to declare their own type parameters. Instead of passing a router as the first argument to package-level functions (`huma.Get(api, "/users", fn)`), you register typed handlers directly on `*httpx.Router` and `*httpx.Group`: `api.Get("/users/{id}", getUser)`.
+- **Generic Methods on Receivers**: Instead of passing a router as the first argument to package-level functions (`huma.Get(api, "/users", fn)`), you register typed handlers directly on `*httpx.Router` and `*httpx.Group`: `api.Get("/users/{id}", getUser)`.
 - **Promoted Embedded Keys in Struct Literals**: Reusable parameter mixins like `httpx.Pagination` embed into request structs and can be initialized flatly in composite literals (`ListUsersInput{Page: 2, PerPage: 25}`).
 - **Standard `encoding/json/v2`**: Nil slices—such as empty `sqlc` query results—marshal to `[]` instead of `null` out of the box, `omitzero` works natively, and unknown JSON fields are rejected strictly by default.
 
@@ -39,13 +39,13 @@ Cryptic reflection struct-tag DSLs (`validate:"omitempty,dive,gte=1,alphanum"`) 
 
 ## Installation
 
-Add `bridge` to any Go 1.27+ module with `go get`:
+`bridge` requires **Go 1.27 or newer**. Add it to your module with `go get`:
 
 ```bash title="Terminal"
 go get github.com/codedbyshoe/bridge
 ```
 
-The core `httpx` package has **zero third-party dependencies**—only the Go 1.27 standard library.
+The core `httpx` package has **zero third-party dependencies**—only the Go standard library.
 
 ## Your First Endpoint
 
