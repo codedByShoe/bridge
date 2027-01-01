@@ -44,8 +44,8 @@
 			<h1 class="hero-title">Web software shaped for humans and AI agents alike.</h1>
 			<p class="hero-subtitle">
 				<strong>bridge</strong> gives Go web applications one canonical way to route requests,
-				validate inputs, render RFC&nbsp;9457 errors, run embedded <code>sqlc</code> +
-				<code>goose</code> databases, and ship typed SvelteKit frontends inside a single executable.
+				validate inputs, render structured errors, run embedded SQL migrations with
+				<code>sqlc</code>, and ship typed SvelteKit frontends inside a single executable.
 			</p>
 			<div class="hero-ctas">
 				<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="btn-primary">

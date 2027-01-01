@@ -64,7 +64,7 @@ router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/orders/99", n
 
 As you add database access and a user interface in later phases, `bridge` maintains strict, reviewable boundaries between each layer:
 
-- **Data Layer (`sqlc` + `goose`)**: SQL migrations live in embedded `.sql` files (`goose`) that double as your `sqlc` schema. Plain SQL queries generate type-safe Go repository methods without ORM magic.
+- **Data Layer (`bridge/db` + `sqlc`)**: SQL migrations live in embedded `.sql` files (`-- migrate:up` / `-- migrate:down`) that run via `db.Migrate` and double directly as your `sqlc` schema. Plain SQL queries generate type-safe Go repository methods without ORM magic.
 - **Transport Layer (`httpx`)**: Typed handlers translate between HTTP `Input`/`Output` structs and `sqlc` queries, returning domain errors mapped cleanly to `*httpx.Error` responses.
 - **Contract Bridge (`tsgen`)**: Because `httpx.Router` retains precompiled `RouteInfo` metadata for every registered endpoint, `tsgen` generates TypeScript interfaces and a typed `fetch` client directly from your Go types—no OpenAPI YAML pipeline required.
 - **Frontend Layer (SvelteKit `adapter-static`)**: Public marketing pages prerender to real SEO-friendly `.html` files at build time (`export const prerender = true`), dynamic views run as a fast Svelte 5 SPA consuming the generated `tsgen` client, and the entire `build/` directory embeds into your single Go binary.
