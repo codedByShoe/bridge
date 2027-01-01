@@ -19,12 +19,12 @@ go get github.com/codedbyshoe/bridge
 
 ## Package Roadmap
 
-1. **`httpx`** *(Implemented)* — Typed `net/http` router, struct-based request binding, plain-Go validation, structured HTTP errors (`*httpx.Error`), and route introspection metadata.
-2. **`middleware` & `server`** *(Planned)* — Graceful HTTP server lifecycle, `slog` request logging, panic recovery, request IDs, `http.CrossOriginProtection` CSRF, and CORS.
-3. **`config`** *(Planned)* — Zero-dependency typed environment configuration loader.
-4. **`db`** *(Planned)* — Database connection helper (`sqlite`, `postgres`, `mysql`), embedded `goose` migration runner, and `sqlc` transaction helper.
-5. **`tsgen`** *(Planned)* — Zero-dependency TypeScript interfaces and typed `fetch` API client generator driven directly by `httpx.Router.Routes()`.
-6. **`spa`** *(Planned)* — Embedded `embed.FS` handler for SvelteKit `adapter-static` (immutable asset caching, prerendered SEO `.html` pages, SPA fallback, and local Vite dev proxy).
+1. **`httpx`** *(Implemented)* — Typed `net/http` router, struct-based request binding, plain-Go validation, structured HTTP errors (`*httpx.Error`), catch-all `Fallback`, and route introspection metadata.
+2. **`middleware`** *(Implemented)* — Zero-dependency `RequestID`, trusted-proxy `RealIP`, `slog` `Logger`, `Recover`, stdlib `CSRF`, `CORS`, `SecureHeaders`, `Timeout`, token-bucket `RateLimit`, and single-binary `Static` / `StaticHandler` (with prerendered clean URLs & SPA fallback).
+3. **`server`** *(Implemented)* — Graceful `http.Server` lifecycle with Slowloris-safe timeout defaults, `SIGINT`/`SIGTERM` handling, in-flight request draining, and shutdown hooks.
+4. **`config`** *(Planned)* — Zero-dependency typed environment configuration loader.
+5. **`db`** *(Planned)* — Database connection helper (`sqlite`, `postgres`, `mysql`), embedded `goose` migration runner, and `sqlc` transaction helper.
+6. **`tsgen`** *(Planned)* — Zero-dependency TypeScript interfaces and typed `fetch` API client generator driven directly by `httpx.Router.Routes()`.
 7. **`cmd/bridge`** *(Planned)* — CLI scaffolder (`bridge new myapp --database sqlite|postgres|mysql --frontend svelte|none`) with generated `AGENTS.md` guardrails.
 
 ## Quickstart: `httpx`

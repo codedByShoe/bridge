@@ -5,6 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import type { NavGroup } from '#lib/types.ts';
 	import SearchModal from '#lib/components/SearchModal.svelte';
+	import logoSvg from '#lib/assets/bridge-logo-128.svg?raw';
 
 	interface Props {
 		data: {
@@ -82,6 +83,10 @@
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
+<svelte:head>
+	<link rel="icon" type="image/svg+xml" href={resolve('/favicon.svg')} />
+</svelte:head>
+
 <header class="site-header">
 	<div class="site-header-inner">
 		<div class="header-left">
@@ -104,7 +109,8 @@
 			</button>
 
 			<a href={resolve('/')} class="brand-link">
-				<span class="brand-mark">b</span>
+				<!-- Inlined so the line art strokes with the theme's text color -->
+				<span class="brand-mark" aria-hidden="true">{@html logoSvg}</span>
 				<span>bridge</span>
 			</a>
 			<span class="version-pill">v0.1</span>

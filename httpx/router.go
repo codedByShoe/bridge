@@ -24,7 +24,7 @@ type Empty struct{}
 type Handler[In, Out any] func(ctx context.Context, in *In) (*Out, error)
 
 // Middleware is a standard net/http middleware wrapper.
-type Middleware func(http.Handler) http.Handler
+type Middleware = func(http.Handler) http.Handler
 
 // ErrorMapper converts an application/domain error into a structured *Error.
 // Returning nil falls back to default mapping (errors.AsType[*Error], otherwise 500 InternalError).
@@ -124,6 +124,7 @@ type Router struct {
 	mu                 sync.RWMutex
 	middlewares        []Middleware
 	composed           http.Handler
+	fallback           http.Handler
 	routes             []RouteInfo
 	logger             *slog.Logger
 	errorMapper        ErrorMapper
@@ -240,6 +241,19 @@ func (r *Router) HandleFunc(pattern string, h http.HandlerFunc, opts ...RouteOpt
 	r.registerRaw("", nil, pattern, h, opts...)
 }
 
+// Fallback registers a catch-all http.Handler invoked when no registered route
+// matches the incoming request path (after 405 Method Not Allowed checks).
+// It is ideal for mounting a static asset and SPA frontend handler.
+func (r *Router) Fallback(h http.Handler, mw ...Middleware) {
+	if h == nil {
+		panic("httpx: nil Fallback http.Handler")
+	}
+	wrapped := chainMiddleware(h, filterMiddlewares(mw))
+	r.mu.Lock()
+	r.fallback = wrapped
+	r.mu.Unlock()
+}
+
 // Group scopes routes under a common URL prefix and middleware chain.
 type Group struct {
 	router      *Router
@@ -337,6 +351,15 @@ func (r *Router) dispatch(w http.ResponseWriter, req *http.Request) {
 		writeError(w, req, MethodNotAllowed("method "+req.Method+" is not allowed for "+req.URL.Path), r.jsonOptions)
 		return
 	}
+
+	r.mu.RLock()
+	fb := r.fallback
+	r.mu.RUnlock()
+	if fb != nil {
+		fb.ServeHTTP(w, req)
+		return
+	}
+
 	writeError(w, req, NotFound("no route matches "+req.Method+" "+req.URL.Path), r.jsonOptions)
 }
 
