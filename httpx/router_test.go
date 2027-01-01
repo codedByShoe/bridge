@@ -267,3 +267,38 @@ func TestOtherHTTPMethodsOnRouterAndGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestRouterFallbackPreservesMatchedRoutesAnd405(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Post("/api/items", func(ctx context.Context, _ *httpx.Empty) (*httpx.Empty, error) {
+		return nil, nil
+	})
+	r.Fallback(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<html>spa</html>"))
+	}))
+
+	// 1. Registered POST route matches directly
+	recPost := httptest.NewRecorder()
+	r.ServeHTTP(recPost, httptest.NewRequest(http.MethodPost, "/api/items", nil))
+	if recPost.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/items got %d, want 204", recPost.Code)
+	}
+
+	// 2. Wrong method on registered route still returns 405 JSON Error (not swallowed by Fallback)
+	rec405 := httptest.NewRecorder()
+	r.ServeHTTP(rec405, httptest.NewRequest(http.MethodGet, "/api/items", nil))
+	if rec405.Code != http.StatusMethodNotAllowed || rec405.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("GET /api/items got status=%d ct=%q, want 405 %s", rec405.Code, rec405.Header().Get("Content-Type"), httpx.ErrorMediaType)
+	}
+
+	// 3. Unmatched path delegates to Fallback handler
+	recSPA := httptest.NewRecorder()
+	r.ServeHTTP(recSPA, httptest.NewRequest(http.MethodGet, "/dashboard/settings", nil))
+	if recSPA.Code != http.StatusOK || recSPA.Body.String() != "<html>spa</html>" {
+		t.Fatalf("GET /dashboard/settings got status=%d body=%q", recSPA.Code, recSPA.Body.String())
+	}
+}

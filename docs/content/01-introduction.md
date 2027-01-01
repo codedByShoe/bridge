@@ -120,12 +120,12 @@ When a client sends an invalid payload, `httpx` short-circuits before `createUse
 | Package | Responsibility | Status |
 | :--- | :--- | :--- |
 | `httpx` | Typed `net/http` router, struct binding, validation, structured HTTP errors, route metadata | **Available** |
-| `middleware` & `server` | Graceful server lifecycle, `slog` logging, recovery, request IDs, stdlib CSRF, CORS | Planned (Phase 2) |
+| `middleware` | Request IDs, trusted `RealIP`, `slog` access logs, recovery, CSRF, CORS, rate limiting, static/SPA serving | **Available** |
+| `server` | Graceful `http.Server` lifecycle, Slowloris-safe timeouts, `SIGINT`/`SIGTERM` draining | **Available** |
 | `config` | Zero-dependency typed environment configuration | Planned (Phase 3) |
 | `db` | SQLite, PostgreSQL, and MySQL connections, embedded `goose` migrations, `sqlc` tx helpers | Planned (Phase 4) |
 | `tsgen` | Zero-dependency TypeScript interfaces and typed `fetch` client from `httpx.Router` | Planned (Phase 5) |
-| `spa` | Single-binary `embed.FS` handler for static + SEO-prerendered SvelteKit builds | Planned (Phase 6) |
-| `cmd/bridge` | Project scaffolder CLI (`bridge new`) with `AGENTS.md` playbooks | Planned (Phase 7) |
+| `cmd/bridge` | Project scaffolder CLI (`bridge new`) with `AGENTS.md` playbooks | Planned (Phase 6) |
 
 > [!TIP]
 > Building with an AI coding agent? Point your agent to `/llms-full.txt` on this documentation site for a single-file Markdown feed of every `bridge` convention and API.
