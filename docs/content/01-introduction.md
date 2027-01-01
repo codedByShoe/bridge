@@ -29,7 +29,7 @@ Without legacy compatibility shims, `bridge` builds directly on modern Go langua
 
 Whenever an application's architecture permits, operational simplicity wins. `bridge` treats single-binary packaging as a first-class priority:
 
-- Database schema migrations embed directly into the Go binary using `goose` and `embed.FS`.
+- Database schema migrations embed directly into the Go binary via `bridge/db` and `embed.FS`—with zero external migration dependencies—and double directly as your `sqlc` schema.
 - Frontend assets and SEO-prerendered HTML pages built with **SvelteKit (`adapter-static`)** embed into the exact same Go executable—requiring zero Node.js runtime in production.
 - SQLite is supported out of the box as the default scaffold database alongside PostgreSQL and MySQL.
 
@@ -124,7 +124,7 @@ When a client sends an invalid payload, `httpx` short-circuits before `createUse
 | `server` | Graceful `http.Server` lifecycle, Slowloris-safe timeouts, `SIGINT`/`SIGTERM` draining | **Available** |
 | `config` | Zero-dependency typed environment and `.env` configuration loader | **Available** |
 | `tsgen` | Zero-dependency TypeScript interfaces and typed `fetch` client from `httpx.Router` | **Available** |
-| `db` | SQLite, PostgreSQL, and MySQL connections, embedded `goose` migrations, `sqlc` tx helpers | Planned (Phase 4) |
+| `db` | SQLite, PostgreSQL, and MySQL connections, production SQLite tuning, embedded SQL migrations, `sqlc` tx helpers | **Available** |
 | `cmd/bridge` | Project scaffolder CLI (`bridge new`) with `AGENTS.md` playbooks | Planned (Phase 5) |
 
 > [!TIP]

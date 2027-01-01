@@ -6,7 +6,7 @@
 
 - **One Canonical Way**: Eliminate ambiguity so both humans and AI coding agents write uniform handlers, validation, error responses, database transactions, and frontend data calls.
 - **Stdlib-First**: Built directly on `net/http.ServeMux`, generic route methods (`r.Get("/users/{id}", getUser)`), promoted embedded fields in composite literals, `encoding/json/v2` (`nil` slices serialize as `[]` out of the box), and `net/http.CrossOriginProtection`.
-- **Single-Binary First**: Embeds database migrations (`goose` + `embed.FS`) and static/prerendered frontend builds (`SvelteKit adapter-static` + `embed.FS`) into one self-contained Go executable.
+- **Single-Binary First**: Embeds database migrations (`bridge/db` + `embed.FS`) and static/prerendered frontend builds (`SvelteKit adapter-static` + `embed.FS`) into one self-contained Go executable.
 - **Fail Fast at Startup**: Route parameter bindings and defaults are precompiled at route registration time—mismatched `path:"..."` tags or invalid struct definitions fail immediately in `go test` rather than at runtime.
 
 ## Installation
@@ -24,7 +24,7 @@ go get github.com/codedbyshoe/bridge
 3. **`server`** *(Implemented)* — Graceful `http.Server` lifecycle with Slowloris-safe timeout defaults, `SIGINT`/`SIGTERM` handling, in-flight request draining, and shutdown hooks.
 4. **`config`** *(Implemented)* — Zero-dependency typed environment and `.env` configuration loader with single-pass error aggregation.
 5. **`tsgen`** *(Implemented)* — Zero-dependency TypeScript interfaces and typed `fetch` API client generator driven directly by `httpx.Router.Routes()`.
-6. **`db`** *(Planned)* — Database connection helper (`sqlite`, `postgres`, `mysql`), embedded `goose` migration runner, and `sqlc` transaction helper.
+6. **`db`** *(Implemented)* — Zero-dependency `*sql.DB` connection helper (`sqlite`, `postgres`, `mysql`) with production SQLite tuning, embedded `-- migrate:up` / `-- migrate:down` SQL migration runner, and generic `sqlc` transaction helpers.
 7. **`cmd/bridge`** *(Planned)* — CLI scaffolder (`bridge new myapp --database sqlite|postgres|mysql --frontend svelte|none`) with generated `AGENTS.md` guardrails.
 
 ## Quickstart: `httpx`
