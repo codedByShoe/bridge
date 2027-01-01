@@ -134,12 +134,12 @@ func TestInputBindingAggregatesParseAndRequiredErrors(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("got status %d, want 400", rec.Code)
 	}
-	var prob httpx.Problem
-	if err := json.Unmarshal(rec.Body.Bytes(), &prob); err != nil {
+	var httpErr httpx.Error
+	if err := json.Unmarshal(rec.Body.Bytes(), &httpErr); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if len(prob.Errors) != 4 {
-		t.Fatalf("got %d errors (%+v), want 4", len(prob.Errors), prob.Errors)
+	if len(httpErr.Errors) != 4 {
+		t.Fatalf("got %d errors (%+v), want 4", len(httpErr.Errors), httpErr.Errors)
 	}
 }
 
@@ -168,10 +168,10 @@ func TestJSONBodyStrictUnknownFieldsMediaTypeAndLimits(t *testing.T) {
 	if recUnknown.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on unknown field, got %d: %s", recUnknown.Code, recUnknown.Body.String())
 	}
-	var probUnknown httpx.Problem
-	_ = json.Unmarshal(recUnknown.Body.Bytes(), &probUnknown)
-	if len(probUnknown.Errors) != 1 || probUnknown.Errors[0].Location != "body.extra" {
-		t.Fatalf("expected body.extra location, got %+v", probUnknown.Errors)
+	var errUnknown httpx.Error
+	_ = json.Unmarshal(recUnknown.Body.Bytes(), &errUnknown)
+	if len(errUnknown.Errors) != 1 || errUnknown.Errors[0].Location != "body.extra" {
+		t.Fatalf("expected body.extra location, got %+v", errUnknown.Errors)
 	}
 
 	// 2. Missing required non-pointer Body

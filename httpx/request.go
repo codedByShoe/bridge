@@ -5,12 +5,6 @@ import (
 	"net/http"
 )
 
-type requestContextKey struct{}
-
-func withRequest(ctx context.Context, req *http.Request) context.Context {
-	return context.WithValue(ctx, requestContextKey{}, req)
-}
-
 // RequestFromContext retrieves the underlying *http.Request from a handler's context.
 // It returns nil if ctx did not originate from an httpx Router.
 func RequestFromContext(ctx context.Context) *http.Request {
@@ -22,8 +16,8 @@ func RequestFromContext(ctx context.Context) *http.Request {
 }
 
 // Pagination provides reusable 1-based page and per_page query parameters.
-// Embed it in any Input struct; in Go 1.27, Page and PerPage can be set directly
-// as promoted keys in composite literals.
+// Embed it in any Input struct; Page and PerPage can be set directly as promoted
+// keys in composite literals.
 type Pagination struct {
 	Page    int `query:"page" default:"1"`
 	PerPage int `query:"per_page" default:"20"`
@@ -47,4 +41,10 @@ func (p Pagination) Limit() int {
 func (p Pagination) Offset() int {
 	page := max(p.Page, 1)
 	return (page - 1) * p.Limit()
+}
+
+type requestContextKey struct{}
+
+func withRequest(ctx context.Context, req *http.Request) context.Context {
+	return context.WithValue(ctx, requestContextKey{}, req)
 }

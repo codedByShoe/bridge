@@ -46,7 +46,7 @@ func deleteUserHandler(ctx context.Context, in *echoIDInput) (*httpx.Empty, erro
 	return nil, nil
 }
 
-func TestRouterGroupsMiddlewareExactRootAndProblem404And405(t *testing.T) {
+func TestRouterGroupsMiddlewareExactRootAndJSON404And405(t *testing.T) {
 	t.Parallel()
 
 	var logBuf bytes.Buffer
@@ -65,7 +65,7 @@ func TestRouterGroupsMiddlewareExactRootAndProblem404And405(t *testing.T) {
 
 	r := httpx.New(
 		httpx.WithLogger(logger),
-		httpx.WithErrorMapper(func(ctx context.Context, err error) *httpx.Problem {
+		httpx.WithErrorMapper(func(ctx context.Context, err error) *httpx.Error {
 			if errors.Is(err, errDomainNotFound) {
 				return httpx.NotFound("mapped domain entity not found")
 			}
@@ -112,22 +112,22 @@ func TestRouterGroupsMiddlewareExactRootAndProblem404And405(t *testing.T) {
 		t.Fatalf("root got %d, want 200", recRoot.Code)
 	}
 
-	// 2. Unknown path returns 404 Problem JSON (NOT matched by "/") and runs router middleware
+	// 2. Unknown path returns 404 Error JSON (NOT matched by "/") and runs router middleware
 	order = nil
 	rec404 := httptest.NewRecorder()
 	r.ServeHTTP(rec404, httptest.NewRequest(http.MethodGet, "/does-not-exist", nil))
-	if rec404.Code != http.StatusNotFound || rec404.Header().Get("Content-Type") != httpx.ProblemMediaType {
-		t.Fatalf("expected 404 Problem JSON, got status=%d ct=%q body=%s", rec404.Code, rec404.Header().Get("Content-Type"), rec404.Body.String())
+	if rec404.Code != http.StatusNotFound || rec404.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("expected 404 Error JSON, got status=%d ct=%q body=%s", rec404.Code, rec404.Header().Get("Content-Type"), rec404.Body.String())
 	}
 	if !slices.Equal(order, []string{"router"}) {
 		t.Fatalf("expected router middleware on 404, got %v", order)
 	}
 
-	// 3. Method mismatch returns 405 Problem JSON with Allow header
+	// 3. Method mismatch returns 405 Error JSON with Allow header
 	rec405 := httptest.NewRecorder()
 	r.ServeHTTP(rec405, httptest.NewRequest(http.MethodPut, "/api/v1/users/123", nil))
-	if rec405.Code != http.StatusMethodNotAllowed || rec405.Header().Get("Content-Type") != httpx.ProblemMediaType {
-		t.Fatalf("expected 405 Problem JSON, got status=%d ct=%q", rec405.Code, rec405.Header().Get("Content-Type"))
+	if rec405.Code != http.StatusMethodNotAllowed || rec405.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("expected 405 Error JSON, got status=%d ct=%q", rec405.Code, rec405.Header().Get("Content-Type"))
 	}
 	allow := rec405.Header().Get("Allow")
 	if !strings.Contains(allow, "GET") || !strings.Contains(allow, "DELETE") {
@@ -261,9 +261,9 @@ func TestOtherHTTPMethodsOnRouterAndGroup(t *testing.T) {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
 		if rec.Code != http.StatusNoContent {
-			var p httpx.Problem
-			_ = json.Unmarshal(rec.Body.Bytes(), &p)
-			t.Fatalf("%s %s got %d (%+v), want 204", c.method, c.path, rec.Code, p)
+			var e httpx.Error
+			_ = json.Unmarshal(rec.Body.Bytes(), &e)
+			t.Fatalf("%s %s got %d (%+v), want 204", c.method, c.path, rec.Code, e)
 		}
 	}
 }

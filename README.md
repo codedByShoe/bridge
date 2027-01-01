@@ -19,7 +19,7 @@ go get github.com/codedbyshoe/bridge
 
 ## Package Roadmap
 
-1. **`httpx`** *(Implemented)* — Typed `net/http` router, struct-based request binding, plain-Go validation, RFC 9457 Problem Details (`application/problem+json`), and route introspection metadata.
+1. **`httpx`** *(Implemented)* — Typed `net/http` router, struct-based request binding, plain-Go validation, structured HTTP errors (`*httpx.Error`), and route introspection metadata.
 2. **`middleware` & `server`** *(Planned)* — Graceful HTTP server lifecycle, `slog` request logging, panic recovery, request IDs, `http.CrossOriginProtection` CSRF, and CORS.
 3. **`config`** *(Planned)* — Zero-dependency typed environment configuration loader.
 4. **`db`** *(Planned)* — Database connection helper (`sqlite`, `postgres`, `mysql`), embedded `goose` migration runner, and `sqlc` transaction helper.

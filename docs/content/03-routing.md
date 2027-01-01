@@ -36,7 +36,7 @@ func NewRouter(logger *slog.Logger) *httpx.Router {
 | :--- | :--- | :--- |
 | `WithLogger(*slog.Logger)` | `slog.Default()` | Structured logger used when a handler returns a `5xx` error. |
 | `WithMaxBodyBytes(int64)` | `1 MiB` (`DefaultMaxBodyBytes`) | Maximum allowed request body size in bytes (`<= 0` disables limit). |
-| `WithErrorMapper(ErrorMapper)` | `nil` | Centralized hook mapping domain/database errors to `*httpx.Problem`. |
+| `WithErrorMapper(ErrorMapper)` | `nil` | Centralized hook mapping domain/database errors to `*httpx.Error`. |
 | `WithAllowUnknownFields()` | Disabled (strict) | Permits unknown JSON object keys when unmarshaling request `Body` fields. |
 | `WithJSONOptions(...json.Options)` | `RejectUnknownMembers(true)` | Appends custom `encoding/json/v2` marshal/unmarshal options. |
 

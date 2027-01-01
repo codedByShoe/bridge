@@ -23,7 +23,7 @@ type SearchArticlesInput struct {
 }
 ```
 
-All parameter errors across path, query, header, cookie, and JSON body sources are collected in a **single pass**. If a client sends three malformed query values at once, `httpx` reports all three field locations together in a `400 Bad Request` Problem response rather than forcing whack-a-mole retries.
+All parameter errors across path, query, header, cookie, and JSON body sources are collected in a **single pass**. If a client sends three malformed query values at once, `httpx` reports all three field locations together in a `400 Bad Request` `*httpx.Error` response rather than forcing whack-a-mole retries.
 
 ## Supported Parameter Sources
 
@@ -120,7 +120,7 @@ type UpdateProfileInput struct {
 
 `httpx` applies three protective guardrails to every `Body` endpoint out of the box:
 
-1. **Strict Unknown-Field Rejection**: By default, `json.RejectUnknownMembers(true)` is enabled. If an agent or frontend client sends `{"displayName": "Ada"}` instead of `{"display_name": "Ada"}`, `httpx` immediately returns a `400 Bad Request` Problem pointing straight at `location: "body.displayName"` instead of silently discarding the field. (Use `httpx.WithAllowUnknownFields()` on `httpx.New(...)` if a service requires permissive decoding.)
+1. **Strict Unknown-Field Rejection**: By default, `json.RejectUnknownMembers(true)` is enabled. If an agent or frontend client sends `{"displayName": "Ada"}` instead of `{"display_name": "Ada"}`, `httpx` immediately returns a `400 Bad Request` error pointing straight at `location: "body.displayName"` instead of silently discarding the field. (Use `httpx.WithAllowUnknownFields()` on `httpx.New(...)` if a service requires permissive decoding.)
 2. **Media-Type Verification**: When a request includes a `Content-Type` header, it must be `application/json` (or a `+json` structured suffix); sending `text/plain` or `multipart/form-data` returns `415 Unsupported Media Type`. Omitting `Content-Type` entirely is permitted so lightweight `httptest.NewRequest` calls stay ergonomic.
 3. **Bounded Memory**: Request bodies are capped by `http.MaxBytesReader` (1 MiB by default, configurable via `WithMaxBodyBytes` or `WithRouteMaxBodyBytes`), returning `413 Request Entity Too Large` if exceeded.
 

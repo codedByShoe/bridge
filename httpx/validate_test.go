@@ -53,16 +53,16 @@ func TestValidationAggregatesInputAndBodyErrors(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("got status %d, want 422; body=%s", rec.Code, rec.Body.String())
 	}
-	if ct := rec.Header().Get("Content-Type"); ct != httpx.ProblemMediaType {
-		t.Fatalf("got Content-Type %q, want %q", ct, httpx.ProblemMediaType)
+	if ct := rec.Header().Get("Content-Type"); ct != httpx.ErrorMediaType {
+		t.Fatalf("got Content-Type %q, want %q", ct, httpx.ErrorMediaType)
 	}
 
-	var prob httpx.Problem
-	if err := json.Unmarshal(rec.Body.Bytes(), &prob); err != nil {
-		t.Fatalf("unmarshal problem: %v", err)
+	var httpErr httpx.Error
+	if err := json.Unmarshal(rec.Body.Bytes(), &httpErr); err != nil {
+		t.Fatalf("unmarshal error: %v", err)
 	}
-	if len(prob.Errors) != 3 {
-		t.Fatalf("got %d field errors (%+v), want 3", len(prob.Errors), prob.Errors)
+	if len(httpErr.Errors) != 3 {
+		t.Fatalf("got %d field errors (%+v), want 3", len(httpErr.Errors), httpErr.Errors)
 	}
 }
 

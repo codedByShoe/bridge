@@ -113,7 +113,7 @@ func (in *ListAuditLogsInput) Validate(v *httpx.Validator) {
 
 ## `422 Unprocessable Entity` Response Format
 
-Whenever `v.HasErrors()` is true, `httpx` short-circuits before executing your handler and returns an **RFC 9457 Problem Details** response with HTTP status `422 Unprocessable Entity`:
+Whenever `v.HasErrors()` is true, `httpx` short-circuits before executing your handler and returns a structured `*httpx.Error` response (`application/problem+json`) with HTTP status `422 Unprocessable Entity`:
 
 ```json title="HTTP/1.1 422 Unprocessable Entity (application/problem+json)"
 {

@@ -26,9 +26,9 @@ type Handler[In, Out any] func(ctx context.Context, in *In) (*Out, error)
 // Middleware is a standard net/http middleware wrapper.
 type Middleware func(http.Handler) http.Handler
 
-// ErrorMapper converts an application/domain error into an RFC 9457 *Problem.
-// Returning nil falls back to default mapping (errors.As *Problem, otherwise 500 InternalError).
-type ErrorMapper func(ctx context.Context, err error) *Problem
+// ErrorMapper converts an application/domain error into a structured *Error.
+// Returning nil falls back to default mapping (errors.AsType[*Error], otherwise 500 InternalError).
+type ErrorMapper func(ctx context.Context, err error) *Error
 
 // RouteInfo describes a registered typed route for introspection and TypeScript codegen (tsgen).
 type RouteInfo struct {
@@ -57,7 +57,7 @@ func WithLogger(logger *slog.Logger) RouterOption {
 	}
 }
 
-// WithErrorMapper configures a custom domain-error-to-Problem mapper.
+// WithErrorMapper configures a custom domain-error-to-Error mapper.
 func WithErrorMapper(mapper ErrorMapper) RouterOption {
 	return func(r *Router) {
 		r.errorMapper = mapper
@@ -84,13 +84,6 @@ func WithJSONOptions(opts ...json.Options) RouterOption {
 	return func(r *Router) {
 		r.extraJSONOpts = append(r.extraJSONOpts, opts...)
 	}
-}
-
-type routeConfig struct {
-	middlewares   []Middleware
-	maxBodyBytes  *int64
-	defaultStatus int
-	operationID   string
 }
 
 // RouteOption configures an individual route registration.
@@ -124,8 +117,8 @@ func WithOperationID(id string) RouteOption {
 	}
 }
 
-// Router wraps net/http.ServeMux with typed Go 1.27 generic route methods,
-// precompiled request/response codecs, middleware groups, and RFC 9457 Problem Details.
+// Router wraps net/http.ServeMux with typed generic route methods, precompiled
+// request/response codecs, middleware groups, and structured HTTP errors.
 type Router struct {
 	mux                *http.ServeMux
 	mu                 sync.RWMutex
@@ -141,7 +134,7 @@ type Router struct {
 }
 
 // New creates a new Router configured with sensible production defaults:
-// 1 MiB max body size, strict JSON unknown-field rejection, and RFC 9457 error responses.
+// 1 MiB max body size, strict JSON unknown-field rejection, and structured JSON errors.
 func New(opts ...RouterOption) *Router {
 	r := &Router{
 		mux:          http.NewServeMux(),
@@ -161,11 +154,6 @@ func New(opts ...RouterOption) *Router {
 	r.jsonOptions = json.JoinOptions(baseOpts...)
 	r.rebuildHandler()
 	return r
-}
-
-func (r *Router) rebuildHandler() {
-	core := http.HandlerFunc(r.dispatch)
-	r.composed = chainMiddleware(core, r.middlewares)
 }
 
 // Use appends router-wide middleware applied to all requests (including 404 and 405 responses).
@@ -198,27 +186,6 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	h := r.composed
 	r.mu.RUnlock()
 	h.ServeHTTP(w, req)
-}
-
-func (r *Router) dispatch(w http.ResponseWriter, req *http.Request) {
-	h, pattern := r.mux.Handler(req)
-	if pattern != "" {
-		r.mux.ServeHTTP(w, req)
-		return
-	}
-
-	// Unmatched path or unmatched HTTP method: probe ServeMux's built-in handler
-	// so 405 Method Not Allowed preserves ServeMux's exact Allow header calculation.
-	probe := statusProbeWriter{header: make(http.Header)}
-	h.ServeHTTP(&probe, req)
-	if probe.status == http.StatusMethodNotAllowed {
-		if allow := probe.header.Get("Allow"); allow != "" {
-			w.Header().Set("Allow", allow)
-		}
-		writeProblem(w, req, MethodNotAllowed("method "+req.Method+" is not allowed for "+req.URL.Path), r.jsonOptions)
-		return
-	}
-	writeProblem(w, req, NotFound("no route matches "+req.Method+" "+req.URL.Path), r.jsonOptions)
 }
 
 // Group creates a route group sharing a URL path prefix and optional group-scoped middleware.
@@ -340,6 +307,39 @@ func (g *Group) HandleFunc(pattern string, h http.HandlerFunc, opts ...RouteOpti
 	g.router.registerRaw(g.prefix, g.middlewares, pattern, h, opts...)
 }
 
+type routeConfig struct {
+	middlewares   []Middleware
+	maxBodyBytes  *int64
+	defaultStatus int
+	operationID   string
+}
+
+func (r *Router) rebuildHandler() {
+	core := http.HandlerFunc(r.dispatch)
+	r.composed = chainMiddleware(core, r.middlewares)
+}
+
+func (r *Router) dispatch(w http.ResponseWriter, req *http.Request) {
+	h, pattern := r.mux.Handler(req)
+	if pattern != "" {
+		r.mux.ServeHTTP(w, req)
+		return
+	}
+
+	// Unmatched path or unmatched HTTP method: probe ServeMux's built-in handler
+	// so 405 Method Not Allowed preserves ServeMux's exact Allow header calculation.
+	probe := statusProbeWriter{header: make(http.Header)}
+	h.ServeHTTP(&probe, req)
+	if probe.status == http.StatusMethodNotAllowed {
+		if allow := probe.header.Get("Allow"); allow != "" {
+			w.Header().Set("Allow", allow)
+		}
+		writeError(w, req, MethodNotAllowed("method "+req.Method+" is not allowed for "+req.URL.Path), r.jsonOptions)
+		return
+	}
+	writeError(w, req, NotFound("no route matches "+req.Method+" "+req.URL.Path), r.jsonOptions)
+}
+
 func registerTyped[In, Out any](
 	r *Router,
 	groupPrefix string,
@@ -405,9 +405,9 @@ func registerTyped[In, Out any](
 	var core http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		ctx := withRequest(req.Context(), req)
 
-		in, prob := inPlan.bindAndValidate(w, req, maxBody, jsonOpts)
-		if prob != nil {
-			r.handleError(ctx, w, req, prob)
+		in, bindErr := inPlan.bindAndValidate(w, req, maxBody, jsonOpts)
+		if bindErr != nil {
+			r.handleError(ctx, w, req, bindErr)
 			return
 		}
 
@@ -473,29 +473,31 @@ func (r *Router) registerRaw(
 }
 
 func (r *Router) handleError(ctx context.Context, w http.ResponseWriter, req *http.Request, err error) {
-	var prob *Problem
+	var httpErr *Error
 	if r.errorMapper != nil {
-		prob = r.errorMapper(ctx, err)
+		httpErr = r.errorMapper(ctx, err)
 	}
-	if prob == nil {
-		if !errors.As(err, &prob) || prob == nil {
-			prob = InternalError(err)
+	if httpErr == nil {
+		if target, ok := errors.AsType[*Error](err); ok && target != nil {
+			httpErr = target
+		} else {
+			httpErr = InternalError(err)
 		}
 	}
 
-	status := prob.Status
+	status := httpErr.Status
 	if status < 400 || status > 599 {
 		status = http.StatusInternalServerError
 	}
 	if status >= 500 {
-		cause := prob.Cause
+		cause := httpErr.Cause
 		if cause == nil {
 			cause = err
 		}
 		r.logServerError(ctx, req, status, cause)
 	}
 
-	writeProblem(w, req, prob, r.jsonOptions)
+	writeError(w, req, httpErr, r.jsonOptions)
 }
 
 func (r *Router) logServerError(ctx context.Context, req *http.Request, status int, err error) {
@@ -518,9 +520,9 @@ func (r *Router) logServerError(ctx context.Context, req *http.Request, status i
 }
 
 func chainMiddleware(h http.Handler, mws []Middleware) http.Handler {
-	for i := len(mws) - 1; i >= 0; i-- {
-		if mws[i] != nil {
-			h = mws[i](h)
+	for _, mw := range slices.Backward(mws) {
+		if mw != nil {
+			h = mw(h)
 		}
 	}
 	return h
@@ -635,7 +637,6 @@ func extractGoFuncName(fn any) string {
 		return ""
 	}
 
-	// Strip method-value wrapper suffix "-fm" and generic instantiation "[...]".
 	full = strings.TrimSuffix(full, "-fm")
 	if bracket := strings.IndexByte(full, '['); bracket >= 0 {
 		full = full[:bracket]
@@ -707,7 +708,6 @@ func lowerCamel(s string) string {
 	if len(runes) == 0 {
 		return ""
 	}
-	// Handle leading acronyms: "GetUser" -> "getUser", "HTTPStatus" -> "httpStatus", "ID" -> "id".
 	i := 0
 	for i < len(runes) && unicode.IsUpper(runes[i]) {
 		i++

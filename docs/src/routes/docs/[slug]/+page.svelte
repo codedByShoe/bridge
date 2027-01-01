@@ -87,29 +87,38 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article class="docs-main" bind:this={articleEl} onclick={handleArticleClick}>
 	<header class="doc-header">
-		<div class="doc-eyebrow">
-			<span>{data.doc.section}</span>
-			{#if data.doc.packageBadge}
+		{#if data.doc.packageBadge}
+			<div class="doc-eyebrow">
 				<span class="doc-pkg-badge">github.com/codedbyshoe/bridge/{data.doc.packageBadge}</span>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		<h1 class="doc-title">{data.doc.title}</h1>
 		{#if data.doc.description}
 			<p class="doc-lead">{data.doc.description}</p>
 		{/if}
 	</header>
 
+	<!-- Only shown below the width where the right-hand TOC is visible (see app.css) -->
 	{#if h2Headings.length > 1}
-		<ul class="chapter-jump-list" aria-label="Chapter sections">
-			{#each h2Headings as h (h.id)}
-				<li>
-					<a href="#{h.id}" class="chapter-jump-link">
-						<span class="chapter-jump-hash">#</span>
-						<span>{h.text}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
+		<details class="chapter-jump">
+			<summary class="chapter-jump-summary">
+				<span>On this page</span>
+				<span class="chapter-jump-count">{h2Headings.length} sections</span>
+				<svg class="chapter-jump-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+					<path d="m6 9 6 6 6-6" />
+				</svg>
+			</summary>
+			<ul class="chapter-jump-list">
+				{#each h2Headings as h (h.id)}
+					<li>
+						<a href="#{h.id}" class="chapter-jump-link">
+							<span class="chapter-jump-hash">#</span>
+							<span>{h.text}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</details>
 	{/if}
 
 	<div class="prose">

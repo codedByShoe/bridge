@@ -41,7 +41,6 @@
 <main class="hero-wrap">
 	<section class="hero-grid">
 		<div class="hero-copy">
-			<div class="hero-kicker">Single Binary · Typed HTTP · Zero-Dep Core</div>
 			<h1 class="hero-title">Web software shaped for humans and AI agents alike.</h1>
 			<p class="hero-subtitle">
 				<strong>bridge</strong> gives Go web applications one canonical way to route requests,

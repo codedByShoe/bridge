@@ -111,7 +111,7 @@ func main() {
 }
 ```
 
-When a client sends an invalid payload, `httpx` short-circuits before `createUser` ever runs and responds with a standardized **RFC 9457 Problem Details** (`application/problem+json`) payload listing every failing field.
+When a client sends an invalid payload, `httpx` short-circuits before `createUser` ever runs and responds with a structured `*httpx.Error` (`application/problem+json`) payload listing every failing field.
 
 ## Ecosystem Roadmap
 
@@ -119,7 +119,7 @@ When a client sends an invalid payload, `httpx` short-circuits before `createUse
 
 | Package | Responsibility | Status |
 | :--- | :--- | :--- |
-| `httpx` | Typed `net/http` router, struct binding, validation, RFC 9457 errors, route metadata | **Available** |
+| `httpx` | Typed `net/http` router, struct binding, validation, structured HTTP errors, route metadata | **Available** |
 | `middleware` & `server` | Graceful server lifecycle, `slog` logging, recovery, request IDs, stdlib CSRF, CORS | Planned (Phase 2) |
 | `config` | Zero-dependency typed environment configuration | Planned (Phase 3) |
 | `db` | SQLite, PostgreSQL, and MySQL connections, embedded `goose` migrations, `sqlc` tx helpers | Planned (Phase 4) |

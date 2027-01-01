@@ -189,11 +189,11 @@ func TestResponseRawBytesStringReaderAndStream(t *testing.T) {
 		t.Fatalf("unexpected SSE response: ct=%q flushed=%v body=%q", recSSE.Header().Get("Content-Type"), recSSE.Flushed, recSSE.Body.String())
 	}
 
-	// Stream failing before writing headers should cleanly render 500 Problem JSON
+	// Stream failing before writing headers should cleanly render 500 error JSON
 	recFail := httptest.NewRecorder()
 	r.ServeHTTP(recFail, httptest.NewRequest(http.MethodGet, "/events-fail-before-write", nil))
-	if recFail.Code != http.StatusInternalServerError || recFail.Header().Get("Content-Type") != httpx.ProblemMediaType {
-		t.Fatalf("expected 500 Problem response on pre-write stream failure, got status=%d ct=%q", recFail.Code, recFail.Header().Get("Content-Type"))
+	if recFail.Code != http.StatusInternalServerError || recFail.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("expected 500 Error response on pre-write stream failure, got status=%d ct=%q", recFail.Code, recFail.Header().Get("Content-Type"))
 	}
 }
 
@@ -203,7 +203,7 @@ type unmarshalableFloatOutput struct {
 	}
 }
 
-func TestResponseJSONMarshalFailureProducesClean500Problem(t *testing.T) {
+func TestResponseJSONMarshalFailureProducesClean500Error(t *testing.T) {
 	t.Parallel()
 
 	r := httpx.New(httpx.WithLogger(slog.New(slog.DiscardHandler)))
@@ -219,8 +219,8 @@ func TestResponseJSONMarshalFailureProducesClean500Problem(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("got status %d, want 500", rec.Code)
 	}
-	if rec.Header().Get("Content-Type") != httpx.ProblemMediaType {
-		t.Fatalf("got Content-Type %q, want %q", rec.Header().Get("Content-Type"), httpx.ProblemMediaType)
+	if rec.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("got Content-Type %q, want %q", rec.Header().Get("Content-Type"), httpx.ErrorMediaType)
 	}
 }
 

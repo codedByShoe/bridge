@@ -11,12 +11,12 @@ import (
 	"github.com/codedbyshoe/bridge/httpx"
 )
 
-func TestProblemConstructorsAndUnwrap(t *testing.T) {
+func TestErrorConstructorsAndUnwrap(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name   string
-		prob   *httpx.Problem
+		err    *httpx.Error
 		status int
 		title  string
 	}{
@@ -30,39 +30,39 @@ func TestProblemConstructorsAndUnwrap(t *testing.T) {
 		{"UnsupportedMediaType", httpx.UnsupportedMediaType("wrong media"), http.StatusUnsupportedMediaType, "Unsupported Media Type"},
 		{"UnprocessableEntity", httpx.UnprocessableEntity("invalid", httpx.FieldError{Location: "body.name", Message: "required"}), http.StatusUnprocessableEntity, "Unprocessable Entity"},
 		{"TooManyRequests", httpx.TooManyRequests("slow down"), http.StatusTooManyRequests, "Too Many Requests"},
-		{"OutOfRangeLow", httpx.NewProblem(200, "not an error code"), http.StatusInternalServerError, "Internal Server Error"},
-		{"OutOfRangeHigh", httpx.NewProblem(700, "unknown"), http.StatusInternalServerError, "Internal Server Error"},
+		{"OutOfRangeLow", httpx.NewError(200, "not an error code"), http.StatusInternalServerError, "Internal Server Error"},
+		{"OutOfRangeHigh", httpx.NewError(700, "unknown"), http.StatusInternalServerError, "Internal Server Error"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if tc.prob.Status != tc.status {
-				t.Fatalf("got status %d, want %d", tc.prob.Status, tc.status)
+			if tc.err.Status != tc.status {
+				t.Fatalf("got status %d, want %d", tc.err.Status, tc.status)
 			}
-			if tc.prob.Title != tc.title {
-				t.Fatalf("got title %q, want %q", tc.prob.Title, tc.title)
+			if tc.err.Title != tc.title {
+				t.Fatalf("got title %q, want %q", tc.err.Title, tc.title)
 			}
 		})
 	}
 }
 
-func TestProblemInternalCauseNeverLeaksToJSON(t *testing.T) {
+func TestErrorInternalCauseNeverLeaksToJSON(t *testing.T) {
 	t.Parallel()
 
 	dbErr := errors.New("pq: password authentication failed for user postgres")
-	prob := httpx.InternalError(dbErr)
+	httpErr := httpx.InternalError(dbErr)
 
-	if !errors.Is(prob, dbErr) {
-		t.Fatalf("expected errors.Is(prob, dbErr) to be true")
+	if !errors.Is(httpErr, dbErr) {
+		t.Fatalf("expected errors.Is(httpErr, dbErr) to be true")
 	}
-	if !strings.Contains(prob.Error(), dbErr.Error()) {
-		t.Fatalf("expected server diagnostic Error() to include cause, got %q", prob.Error())
+	if !strings.Contains(httpErr.Error(), dbErr.Error()) {
+		t.Fatalf("expected server diagnostic Error() to include cause, got %q", httpErr.Error())
 	}
 
-	raw, err := json.Marshal(prob)
+	raw, err := json.Marshal(httpErr)
 	if err != nil {
-		t.Fatalf("marshal problem: %v", err)
+		t.Fatalf("marshal error: %v", err)
 	}
 	payload := string(raw)
 	if strings.Contains(payload, "postgres") || strings.Contains(payload, "password") {
@@ -70,7 +70,7 @@ func TestProblemInternalCauseNeverLeaksToJSON(t *testing.T) {
 	}
 }
 
-func TestProblemImmutableBuildersAreConcurrencySafe(t *testing.T) {
+func TestErrorImmutableBuildersAreConcurrencySafe(t *testing.T) {
 	t.Parallel()
 
 	sentinel := httpx.NotFound("resource not found")
@@ -80,12 +80,12 @@ func TestProblemImmutableBuildersAreConcurrencySafe(t *testing.T) {
 			cause := errors.New("underlying miss")
 			derived := sentinel.
 				WithCause(cause).
-				WithType("https://example.com/problems/not-found").
+				WithType("https://example.com/errors/not-found").
 				WithInstance("/users/42").
 				WithErrors(httpx.FieldError{Location: "path.id", Message: "unknown id"})
 
 			if !errors.Is(derived, cause) {
-				t.Errorf("expected derived problem to wrap cause")
+				t.Errorf("expected derived error to wrap cause")
 			}
 			if derived.Type == "" || derived.Instance == "" || len(derived.Errors) != 1 {
 				t.Errorf("unexpected derived fields: %+v", derived)
@@ -95,6 +95,6 @@ func TestProblemImmutableBuildersAreConcurrencySafe(t *testing.T) {
 	wg.Wait()
 
 	if sentinel.Cause != nil || sentinel.Type != "" || sentinel.Instance != "" || len(sentinel.Errors) != 0 {
-		t.Fatalf("sentinel problem was mutated: %+v", sentinel)
+		t.Fatalf("sentinel error was mutated: %+v", sentinel)
 	}
 }

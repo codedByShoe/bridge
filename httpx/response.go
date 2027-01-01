@@ -14,13 +14,13 @@ import (
 )
 
 var (
-	ioReaderType        = reflect.TypeFor[io.Reader]()
-	timeType            = reflect.TypeFor[time.Time]()
-	cookieSliceType     = reflect.TypeFor[[]*http.Cookie]()
-	stringSliceType     = reflect.TypeFor[[]string]()
-	streamFuncType      = reflect.TypeFor[func(http.ResponseWriter) error]()
-	textMarshalerType   = reflect.TypeFor[encoding.TextMarshaler]()
-	fmtStringerType     = reflect.TypeFor[fmt.Stringer]()
+	ioReaderType      = reflect.TypeFor[io.Reader]()
+	timeType          = reflect.TypeFor[time.Time]()
+	cookieSliceType   = reflect.TypeFor[[]*http.Cookie]()
+	stringSliceType   = reflect.TypeFor[[]string]()
+	streamFuncType    = reflect.TypeFor[func(http.ResponseWriter) error]()
+	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+	fmtStringerType   = reflect.TypeFor[fmt.Stringer]()
 )
 
 type outputBodyKind uint8
@@ -89,8 +89,7 @@ func walkOutputStruct[Out any](
 	errPrefix string,
 	plan *outputPlan[Out],
 ) {
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		if !f.IsExported() {
 			continue
 		}
@@ -120,7 +119,7 @@ func walkOutputStruct[Out any](
 			plan.cookies = append(plan.cookies, cookieBinding{
 				index: idx,
 				write: func(w http.ResponseWriter, field reflect.Value) {
-					if c, ok := field.Interface().(*http.Cookie); ok && c != nil {
+					if c, ok := reflect.TypeAssert[*http.Cookie](field); ok && c != nil {
 						http.SetCookie(w, c)
 					}
 				},
@@ -132,7 +131,7 @@ func walkOutputStruct[Out any](
 			plan.cookies = append(plan.cookies, cookieBinding{
 				index: idx,
 				write: func(w http.ResponseWriter, field reflect.Value) {
-					cookies, _ := field.Interface().([]*http.Cookie)
+					cookies, _ := reflect.TypeAssert[[]*http.Cookie](field)
 					for _, c := range cookies {
 						if c != nil {
 							http.SetCookie(w, c)
@@ -218,7 +217,7 @@ func compileHeaderWriter(name string, t reflect.Type, fieldName, errPrefix strin
 func compileScalarHeaderFormatter(t reflect.Type, fieldName, errPrefix string) func(reflect.Value) (string, bool) {
 	if t == timeType {
 		return func(v reflect.Value) (string, bool) {
-			tm := v.Interface().(time.Time)
+			tm, _ := reflect.TypeAssert[time.Time](v)
 			if tm.IsZero() {
 				return "", false
 			}
@@ -228,7 +227,11 @@ func compileScalarHeaderFormatter(t reflect.Type, fieldName, errPrefix string) f
 
 	if t.Implements(textMarshalerType) {
 		return func(v reflect.Value) (string, bool) {
-			b, err := v.Interface().(encoding.TextMarshaler).MarshalText()
+			m, ok := reflect.TypeAssert[encoding.TextMarshaler](v)
+			if !ok {
+				return "", false
+			}
+			b, err := m.MarshalText()
 			if err != nil || len(b) == 0 {
 				return "", false
 			}
@@ -257,7 +260,11 @@ func compileScalarHeaderFormatter(t reflect.Type, fieldName, errPrefix string) f
 	default:
 		if t.Implements(fmtStringerType) {
 			return func(v reflect.Value) (string, bool) {
-				s := v.Interface().(fmt.Stringer).String()
+				str, ok := reflect.TypeAssert[fmt.Stringer](v)
+				if !ok {
+					return "", false
+				}
+				s := str.String()
 				return s, s != ""
 			}
 		}
@@ -356,7 +363,7 @@ func (p *outputPlan[Out]) writeResponse(
 			w.WriteHeader(status)
 			return nil
 		}
-		reader := val.Interface().(io.Reader)
+		reader, _ := reflect.TypeAssert[io.Reader](val)
 		if closer, ok := reader.(io.Closer); ok {
 			defer func() { _ = closer.Close() }()
 		}
@@ -370,7 +377,7 @@ func (p *outputPlan[Out]) writeResponse(
 		return nil
 
 	case bodyStream:
-		fn, _ := outVal.FieldByIndex(p.bodyIndex).Interface().(func(http.ResponseWriter) error)
+		fn, _ := reflect.TypeAssert[func(http.ResponseWriter) error](outVal.FieldByIndex(p.bodyIndex))
 		if fn == nil {
 			w.WriteHeader(status)
 			return nil

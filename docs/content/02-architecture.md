@@ -13,12 +13,12 @@ Knowing the exact sequence of steps that execute on every HTTP request removes g
 Every incoming request passes through seven well-defined stages:
 
 1. **Router Middleware (`r.Use`)**: Outer middleware wraps the entire router—running on matched routes as well as `404 Not Found` and `405 Method Not Allowed` responses.
-2. **Pattern Dispatch (`http.ServeMux`)**: Go's standard multiplexer matches the HTTP method, host, and wildcard path segments (`{id}`, `{path...}`). Unmatched routes or disallowed methods immediately render RFC 9457 Problem JSON.
+2. **Pattern Dispatch (`http.ServeMux`)**: Go's standard multiplexer matches the HTTP method, host, and wildcard path segments (`{id}`, `{path...}`). Unmatched routes or disallowed methods immediately render structured `*httpx.Error` JSON.
 3. **Group & Route Middleware**: Scoped middlewares attached via `r.Group(prefix, mw...)` and `httpx.WithMiddleware(mw...)` execute from outermost to innermost.
 4. **Body Size Enforcement**: Before reading a single byte of request payload, `httpx` wraps `req.Body` in `http.MaxBytesReader` (defaulting to `1 MiB`), rejecting oversized payloads with `413 Request Entity Too Large`.
 5. **Precompiled Input Binding**: Path parameters, query values, headers, cookies, defaults, and `encoding/json/v2` bodies populate a freshly allocated `*In` struct. Any parse failure returns `400 Bad Request` with aggregated `FieldError` locations.
 6. **Compiler-Checked Validation**: If `*In` or `in.Body` implements `httpx.Validatable`, its `Validate(v *httpx.Validator)` method runs. Recorded errors short-circuit with `422 Unprocessable Entity`.
-7. **Typed Handler & Output Serialization**: Your `func(ctx, *In) (*Out, error)` executes. Returned errors map to RFC 9457 `*httpx.Problem` responses (logging `5xx` errors via `log/slog`); successful `*Out` values serialize response headers, cookies, status codes, and buffered JSON or stream bodies.
+7. **Typed Handler & Output Serialization**: Your `func(ctx, *In) (*Out, error)` executes. Returned errors map to `*httpx.Error` JSON responses (logging `5xx` errors via `log/slog`); successful `*Out` values serialize response headers, cookies, status codes, and buffered JSON or stream bodies.
 
 ## Registration-Time Precompilation
 
@@ -65,6 +65,6 @@ router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/orders/99", n
 As you add database access and a user interface in later phases, `bridge` maintains strict, reviewable boundaries between each layer:
 
 - **Data Layer (`sqlc` + `goose`)**: SQL migrations live in embedded `.sql` files (`goose`) that double as your `sqlc` schema. Plain SQL queries generate type-safe Go repository methods without ORM magic.
-- **Transport Layer (`httpx`)**: Typed handlers translate between HTTP `Input`/`Output` structs and `sqlc` queries, returning domain errors mapped cleanly to RFC 9457 `Problem` responses.
+- **Transport Layer (`httpx`)**: Typed handlers translate between HTTP `Input`/`Output` structs and `sqlc` queries, returning domain errors mapped cleanly to `*httpx.Error` responses.
 - **Contract Bridge (`tsgen`)**: Because `httpx.Router` retains precompiled `RouteInfo` metadata for every registered endpoint, `tsgen` generates TypeScript interfaces and a typed `fetch` client directly from your Go types—no OpenAPI YAML pipeline required.
 - **Frontend Layer (SvelteKit `adapter-static`)**: Public marketing pages prerender to real SEO-friendly `.html` files at build time (`export const prerender = true`), dynamic views run as a fast Svelte 5 SPA consuming the generated `tsgen` client, and the entire `build/` directory embeds into your single Go binary.

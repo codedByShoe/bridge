@@ -239,23 +239,31 @@ async function renderMarkdown(markdown: string): Promise<{ html: string; heading
 </aside>\n`;
 			},
 
+			// Explicit ARIA roles keep table semantics when small screens restyle
+			// rows as stacked cards (display: block), and data-label carries each
+			// column name onto its cells for those cards.
 			table(token) {
+				const labels: string[] = [];
 				let headerCells = '';
 				for (const cell of token.header) {
 					const align = cell.align ? ` style="text-align:${cell.align}"` : '';
-					headerCells += `<th${align}>${this.parser.parseInline(cell.tokens)}</th>`;
+					const inner = this.parser.parseInline(cell.tokens);
+					labels.push(inner.replace(/<[^>]+>/g, '').trim());
+					headerCells += `<th role="columnheader"${align}>${inner}</th>`;
 				}
 				let bodyRows = '';
 				for (const row of token.rows) {
 					let rowCells = '';
-					for (const cell of row) {
+					row.forEach((cell, i) => {
 						const align = cell.align ? ` style="text-align:${cell.align}"` : '';
-						rowCells += `<td${align}>${this.parser.parseInline(cell.tokens)}</td>`;
-					}
-					bodyRows += `<tr>${rowCells}</tr>`;
+						// label is already HTML-escaped by marked's inline renderer
+						const label = labels[i] ? ` data-label="${labels[i]}"` : '';
+						rowCells += `<td role="cell"${label}${align}>${this.parser.parseInline(cell.tokens)}</td>`;
+					});
+					bodyRows += `<tr role="row">${rowCells}</tr>`;
 				}
-				const tbody = bodyRows ? `<tbody>${bodyRows}</tbody>` : '';
-				return `<div class="table-wrap"><table><thead><tr>${headerCells}</tr></thead>${tbody}</table></div>\n`;
+				const tbody = bodyRows ? `<tbody role="rowgroup">${bodyRows}</tbody>` : '';
+				return `<div class="table-wrap"><table role="table"><thead role="rowgroup"><tr role="row">${headerCells}</tr></thead>${tbody}</table></div>\n`;
 			}
 		}
 	});

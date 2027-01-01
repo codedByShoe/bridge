@@ -76,7 +76,7 @@ Any `Body` field whose type is not `[]byte`, `string`, or `io.Reader` is seriali
 This solves two classic pain points in Go web services automatically:
 
 1. **Nil Slices Marshal as `[]` Instead of `null`**: In legacy `encoding/json`, returning an empty `sqlc` slice (`var users []db.User = nil`) produced `"users": null`, breaking frontend `.map()` calls unless every handler allocated `make([]db.User, 0)`. With `encoding/json/v2`, nil slices serialize cleanly as `[]` by default.
-2. **Buffered Marshal Safety**: `httpx` marshals JSON into memory *before* writing response headers or calling `w.WriteHeader(status)`. If marshaling ever encounters an unserializable value (such as `math.NaN()`), `httpx` logs the failure via `slog` and sends a clean `500 Internal Server Error` Problem response instead of a truncated `200 OK` stream.
+2. **Buffered Marshal Safety**: `httpx` marshals JSON into memory *before* writing response headers or calling `w.WriteHeader(status)`. If marshaling ever encounters an unserializable value (such as `math.NaN()`), `httpx` logs the failure via `slog` and sends a clean `500 Internal Server Error` `*httpx.Error` response instead of a truncated `200 OK` stream.
 
 ## Response Headers & Cookies
 

@@ -1,6 +1,6 @@
-// Package httpx provides a typed, zero-dependency wrapper around Go 1.27's
-// standard [net/http] router, designed for human readability and consistent
-// AI-agent code generation.
+// Package httpx provides a typed, zero-dependency wrapper around Go's standard
+// [net/http] router, designed for human readability and consistent AI-agent
+// code generation.
 //
 // # Overview
 //
@@ -8,9 +8,8 @@
 //
 //	func(ctx context.Context, in *Input) (*Output, error)
 //
-// Using Go 1.27 generic methods, routes are registered directly on [*Router]
-// and [*Group] without router-adapter wrappers or passing the router as a
-// function argument:
+// Routes are registered directly on [*Router] and [*Group] without
+// router-adapter wrappers or passing the router as a function argument:
 //
 //	r := httpx.New()
 //	r.Get("/users/{id}", getUser)
@@ -47,7 +46,7 @@
 //	}
 //
 // Failed validation short-circuits before the handler runs and writes a 422
-// Unprocessable Entity response in RFC 9457 Problem Details format.
+// Unprocessable Entity [*Error] response.
 //
 // # Output Structs
 //
@@ -64,9 +63,9 @@
 //
 // # Errors
 //
-// All errors render as RFC 9457 Problem Details (application/problem+json).
-// Return typed problems with constructors such as [BadRequest], [Unauthorized],
-// [Forbidden], [NotFound], [Conflict], or [UnprocessableEntity]. Unexpected
-// non-Problem errors are logged with [log/slog] and returned as safe 500
-// responses without leaking internal error details to clients.
+// All errors render as structured [*Error] responses serialized in RFC 9457
+// format (application/problem+json). Construct HTTP errors with [NewError],
+// [BadRequest], [Unauthorized], [Forbidden], [NotFound], [Conflict], or
+// [UnprocessableEntity]. Unexpected errors are logged with [log/slog] and
+// returned as safe 500 responses without leaking internal error details.
 package httpx

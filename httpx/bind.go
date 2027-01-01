@@ -18,14 +18,6 @@ import (
 	"time"
 )
 
-var (
-	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
-	validatableType     = reflect.TypeFor[Validatable]()
-	httpCookiePtrType   = reflect.TypeFor[*http.Cookie]()
-	durationType        = reflect.TypeFor[time.Duration]()
-	byteSliceType       = reflect.TypeFor[[]byte]()
-)
-
 // ParamLocation identifies the HTTP request source for a bound struct field.
 type ParamLocation string
 
@@ -48,18 +40,26 @@ type ParamInfo struct {
 	Default    string
 }
 
+var (
+	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+	validatableType     = reflect.TypeFor[Validatable]()
+	httpCookiePtrType   = reflect.TypeFor[*http.Cookie]()
+	durationType        = reflect.TypeFor[time.Duration]()
+	byteSliceType       = reflect.TypeFor[[]byte]()
+)
+
 type scalarParser func(raw string, dst reflect.Value) error
 
 type paramBinder struct {
-	info         ParamInfo
-	fieldIndex   []int
-	locationKey  string // e.g. "query.page"
-	isSlice      bool
-	isPtr        bool
-	isCookiePtr  bool
-	elemType     reflect.Type
-	parseElem    scalarParser
-	defaultVal   reflect.Value
+	info        ParamInfo
+	fieldIndex  []int
+	locationKey string // e.g. "query.page"
+	isSlice     bool
+	isPtr       bool
+	isCookiePtr bool
+	elemType    reflect.Type
+	parseElem   scalarParser
+	defaultVal  reflect.Value
 }
 
 type inputPlan[In any] struct {
@@ -110,8 +110,7 @@ func walkInputStruct[In any](
 	wildcards map[string]bool,
 	plan *inputPlan[In],
 ) {
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		if !f.IsExported() {
 			continue
 		}
@@ -250,7 +249,6 @@ func compileParamBinder(
 
 	ft := f.Type
 
-	// Special case: *http.Cookie on cookie:"..."
 	if loc == ParamCookie && ft == httpCookiePtrType {
 		if hasDefault {
 			panic(fmt.Sprintf("%s: *http.Cookie field %s cannot have a default tag", errPrefix, f.Name))
@@ -325,7 +323,6 @@ func implementsTextUnmarshaler(t reflect.Type) bool {
 }
 
 func compileScalarParser(t reflect.Type, fieldName, errPrefix string) scalarParser {
-	// Check time.Duration before reflect.Int64 since Duration's underlying kind is Int64.
 	if t == durationType {
 		return func(raw string, dst reflect.Value) error {
 			d, err := time.ParseDuration(raw)
@@ -339,7 +336,7 @@ func compileScalarParser(t reflect.Type, fieldName, errPrefix string) scalarPars
 
 	if reflect.PointerTo(t).Implements(textUnmarshalerType) {
 		return func(raw string, dst reflect.Value) error {
-			u := dst.Addr().Interface().(encoding.TextUnmarshaler)
+			u, _ := reflect.TypeAssert[encoding.TextUnmarshaler](dst.Addr())
 			if err := u.UnmarshalText([]byte(raw)); err != nil {
 				return fmt.Errorf("invalid value: %w", err)
 			}
@@ -402,7 +399,7 @@ func (p *inputPlan[In]) bindAndValidate(
 	req *http.Request,
 	maxBodyBytes int64,
 	jsonOpts json.Options,
-) (*In, *Problem) {
+) (*In, *Error) {
 	in := new(In)
 	if p.isEmpty {
 		return in, nil
@@ -423,12 +420,12 @@ func (p *inputPlan[In]) bindAndValidate(
 	}
 
 	if p.hasBody {
-		if prob := p.bindJSONBody(w, req, inVal, maxBodyBytes, jsonOpts, &fieldErrs); prob != nil {
-			return nil, prob
+		if httpErr := p.bindJSONBody(w, req, inVal, maxBodyBytes, jsonOpts, &fieldErrs); httpErr != nil {
+			return nil, httpErr
 		}
 	} else if p.hasRawBody {
-		if prob := p.bindRawBody(w, req, inVal, maxBodyBytes, &fieldErrs); prob != nil {
-			return nil, prob
+		if httpErr := p.bindRawBody(w, req, inVal, maxBodyBytes, &fieldErrs); httpErr != nil {
+			return nil, httpErr
 		}
 	}
 
@@ -445,10 +442,12 @@ func (p *inputPlan[In]) bindAndValidate(
 			bodyField := inVal.FieldByIndex(p.bodyIndex)
 			if p.bodyType.Kind() == reflect.Pointer {
 				if !bodyField.IsNil() {
-					bodyField.Interface().(Validatable).Validate(v)
+					if val, ok := reflect.TypeAssert[Validatable](bodyField); ok {
+						val.Validate(v)
+					}
 				}
-			} else {
-				bodyField.Addr().Interface().(Validatable).Validate(v)
+			} else if val, ok := reflect.TypeAssert[Validatable](bodyField.Addr()); ok {
+				val.Validate(v)
 			}
 		}
 		if v.HasErrors() {
@@ -599,10 +598,10 @@ func (p *inputPlan[In]) bindJSONBody(
 	maxBodyBytes int64,
 	jsonOpts json.Options,
 	fieldErrs *[]FieldError,
-) *Problem {
-	data, prob := readBoundedBody(w, req, maxBodyBytes)
-	if prob != nil {
-		return prob
+) *Error {
+	data, httpErr := readBoundedBody(w, req, maxBodyBytes)
+	if httpErr != nil {
+		return httpErr
 	}
 
 	trimmed := bytes.TrimSpace(data)
@@ -636,10 +635,10 @@ func (p *inputPlan[In]) bindRawBody(
 	inVal reflect.Value,
 	maxBodyBytes int64,
 	fieldErrs *[]FieldError,
-) *Problem {
-	data, prob := readBoundedBody(w, req, maxBodyBytes)
-	if prob != nil {
-		return prob
+) *Error {
+	data, httpErr := readBoundedBody(w, req, maxBodyBytes)
+	if httpErr != nil {
+		return httpErr
 	}
 	if len(data) == 0 && p.rawBodyRequired {
 		*fieldErrs = append(*fieldErrs, FieldError{
@@ -652,7 +651,7 @@ func (p *inputPlan[In]) bindRawBody(
 	return nil
 }
 
-func readBoundedBody(w http.ResponseWriter, req *http.Request, maxBodyBytes int64) ([]byte, *Problem) {
+func readBoundedBody(w http.ResponseWriter, req *http.Request, maxBodyBytes int64) ([]byte, *Error) {
 	if req.Body == nil || req.Body == http.NoBody {
 		return nil, nil
 	}
@@ -664,8 +663,7 @@ func readBoundedBody(w http.ResponseWriter, req *http.Request, maxBodyBytes int6
 
 	data, err := io.ReadAll(reader)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if maxErr, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return nil, ContentTooLarge(fmt.Sprintf("request body exceeds maximum size of %d bytes", maxErr.Limit))
 		}
 		return nil, BadRequest("failed to read request body").WithCause(err)
@@ -674,8 +672,7 @@ func readBoundedBody(w http.ResponseWriter, req *http.Request, maxBodyBytes int6
 }
 
 func formatJSONUnmarshalError(err error) FieldError {
-	var semErr *json.SemanticError
-	if errors.As(err, &semErr) {
+	if semErr, ok := errors.AsType[*json.SemanticError](err); ok {
 		loc := jsonPointerToLocation(string(semErr.JSONPointer))
 		msg := strings.TrimPrefix(semErr.Error(), "json: ")
 		return FieldError{
@@ -684,8 +681,7 @@ func formatJSONUnmarshalError(err error) FieldError {
 		}
 	}
 
-	var synErr *jsontext.SyntacticError
-	if errors.As(err, &synErr) {
+	if synErr, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
 		msg := strings.TrimPrefix(synErr.Error(), "jsontext: ")
 		return FieldError{
 			Location: "body",

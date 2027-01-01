@@ -1,4 +1,5 @@
 :root {
+	color-scheme: light;
 	--font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -30,12 +31,15 @@
 	--warn-bg: #fdf9ee;
 	--warn-text: #b45309;
 
+	--scroll-shadow: rgba(15, 16, 18, 0.16);
+
 	--header-height: 58px;
 	--sidebar-width: 264px;
 	--toc-width: 224px;
 }
 
 html[data-theme='dark'] {
+	color-scheme: dark;
 	--bg-page: #0e1013;
 	--bg-elevated: #14171c;
 	--bg-subtle: #181b21;
@@ -63,6 +67,8 @@ html[data-theme='dark'] {
 
 	--warn-bg: rgba(245, 158, 11, 0.09);
 	--warn-text: #fbbf24;
+
+	--scroll-shadow: rgba(0, 0, 0, 0.55);
 }
 
 *,
@@ -375,23 +381,13 @@ html[data-theme='dark'] .shiki span {
 
 .doc-eyebrow {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem;
-	font-size: 0.78rem;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.07em;
-	color: var(--accent);
-	margin-bottom: 0.55rem;
+	margin-bottom: 0.75rem;
 }
 
 .doc-pkg-badge {
 	font-family: var(--font-mono);
 	font-size: 0.72rem;
 	font-weight: 500;
-	text-transform: none;
-	letter-spacing: 0;
 	max-width: 100%;
 	overflow-wrap: anywhere;
 	padding: 0.12rem 0.5rem;
@@ -417,13 +413,51 @@ html[data-theme='dark'] .shiki span {
 	line-height: 1.62;
 }
 
-/* Chapter Jump Index */
-.chapter-jump-list {
+/* Chapter Jump Index — collapsible stand-in for the right TOC on narrower screens */
+.chapter-jump {
 	margin: 0 0 2.15rem;
-	padding: 1rem 1.2rem;
 	background: var(--bg-subtle);
 	border: 1px solid var(--border-hairline);
 	border-radius: 10px;
+}
+
+.chapter-jump-summary {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.75rem 1.1rem;
+	font-size: 0.88rem;
+	font-weight: 600;
+	color: var(--text-primary);
+	cursor: pointer;
+	list-style: none;
+	user-select: none;
+}
+
+.chapter-jump-summary::-webkit-details-marker {
+	display: none;
+}
+
+.chapter-jump-count {
+	font-size: 0.78rem;
+	font-weight: 500;
+	color: var(--text-muted);
+}
+
+.chapter-jump-chevron {
+	margin-left: auto;
+	color: var(--text-muted);
+	transition: transform 0.15s ease;
+}
+
+.chapter-jump[open] .chapter-jump-chevron {
+	transform: rotate(180deg);
+}
+
+.chapter-jump-list {
+	margin: 0;
+	padding: 0.85rem 1.1rem 1rem;
+	border-top: 1px solid var(--border-hairline);
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
 	gap: 0.4rem 1.2rem;
@@ -691,6 +725,16 @@ html[data-theme='dark'] .shiki span {
 	padding: 1rem 1.1rem;
 	max-width: 100%;
 	overflow-x: auto;
+	/* Edge shadows that appear only while more code is scrolled out of view */
+	background-image:
+		linear-gradient(to right, var(--bg-code) 30%, transparent),
+		linear-gradient(to left, var(--bg-code) 30%, transparent),
+		radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent),
+		radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent);
+	background-position: left center, right center, left center, right center;
+	background-size: 2.5rem 100%, 2.5rem 100%, 0.85rem 100%, 0.85rem 100%;
+	background-repeat: no-repeat;
+	background-attachment: local, local, scroll, scroll;
 	-webkit-overflow-scrolling: touch;
 	font-family: var(--font-mono);
 	font-size: 0.84rem;
@@ -960,7 +1004,7 @@ html[data-theme='dark'] .shiki span {
 
 .hero-grid {
 	display: grid;
-	grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 	gap: 2.75rem;
 	align-items: center;
 }
@@ -971,20 +1015,10 @@ html[data-theme='dark'] .shiki span {
 	max-width: 100%;
 }
 
-.hero-kicker {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.5rem;
-	font-family: var(--font-mono);
-	font-size: 0.76rem;
-	font-weight: 600;
-	color: var(--accent);
-	padding: 0.28rem 0.7rem;
-	border-radius: 999px;
-	background: var(--accent-soft);
-	border: 1px solid var(--accent-border);
-	margin-bottom: 1.1rem;
+.hero-code-col .code-body pre {
+	font-size: 0.8rem;
 }
+
 
 .hero-title {
 	font-size: clamp(2.15rem, 5vw, 3.1rem);
@@ -1070,12 +1104,29 @@ html[data-theme='dark'] .shiki span {
 }
 
 /* Responsive Breakpoints */
+@media (min-width: 1161px) {
+	/* The sticky right-hand TOC covers this */
+	.chapter-jump {
+		display: none;
+	}
+}
+
 @media (max-width: 1160px) {
 	.docs-shell {
 		grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 	}
 	.docs-toc {
 		display: none;
+	}
+}
+
+@media (max-width: 1024px) {
+	.hero-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.25rem;
+	}
+	.hero-copy {
+		max-width: 44rem;
 	}
 }
 
@@ -1100,7 +1151,6 @@ html[data-theme='dark'] .shiki span {
 		padding: 2.25rem 1.15rem 4rem;
 	}
 	.hero-grid {
-		grid-template-columns: minmax(0, 1fr);
 		gap: 2rem;
 	}
 	.pillars-grid {
@@ -1127,5 +1177,75 @@ html[data-theme='dark'] .shiki span {
 	.search-trigger-label,
 	.search-trigger .kbd-hint {
 		display: none;
+	}
+
+	/* Code blocks run edge to edge to reclaim horizontal room */
+	.prose .code-frame {
+		width: auto;
+		max-width: none;
+		margin-inline: -1.15rem;
+		border-radius: 0;
+		border-inline: 0;
+	}
+	.code-body pre {
+		font-size: 0.78rem;
+		padding: 0.9rem 1.15rem;
+	}
+
+	/* Tables become stacked cards: one card per row, column names as labels */
+	.table-wrap {
+		overflow-x: visible;
+	}
+	.prose table {
+		min-width: 0;
+	}
+	.prose table,
+	.prose tbody,
+	.prose tr,
+	.prose td {
+		display: block;
+		width: 100%;
+	}
+	.prose thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.prose tr {
+		padding: 0.85rem 1rem;
+		border-bottom: 1px solid var(--border-hairline);
+	}
+	.prose tbody tr:last-child {
+		border-bottom: 0;
+	}
+	.prose td,
+	.prose tbody tr:last-child td {
+		padding: 0;
+		border: 0;
+		text-align: left !important;
+	}
+	.prose td + td {
+		margin-top: 0.5rem;
+	}
+	.prose td:first-child {
+		color: var(--text-primary);
+		font-weight: 600;
+	}
+	.prose td:not(:first-child)[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		font-size: 0.7rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--text-muted);
+		margin-bottom: 0.1rem;
+	}
+	.prose table code {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 }
