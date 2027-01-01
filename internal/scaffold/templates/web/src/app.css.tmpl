@@ -1,0 +1,111 @@
+:root {
+	color-scheme: light dark;
+	--bg: #fafafa;
+	--surface: #ffffff;
+	--border: #e4e4e7;
+	--text: #18181b;
+	--muted: #71717a;
+	--accent: #ea580c;
+	--danger: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #09090b;
+		--surface: #18181b;
+		--border: #27272a;
+		--text: #f4f4f5;
+		--muted: #a1a1aa;
+		--accent: #f97316;
+		--danger: #f87171;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+	line-height: 1.5;
+}
+
+.shell {
+	max-width: 42rem;
+	margin: 3.5rem auto;
+	padding: 0 1.25rem;
+}
+
+.card {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 0.75rem;
+	padding: 1.5rem;
+}
+
+.note-form {
+	display: flex;
+	gap: 0.625rem;
+	margin-bottom: 0.75rem;
+}
+
+.note-form input {
+	flex: 1;
+	padding: 0.625rem 0.875rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+button {
+	padding: 0.625rem 1rem;
+	border-radius: 0.5rem;
+	border: 1px solid transparent;
+	background: var(--accent);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+button.ghost {
+	background: transparent;
+	border-color: var(--border);
+	color: var(--muted);
+	padding: 0.25rem 0.625rem;
+	font-size: 0.875rem;
+}
+
+.error-msg {
+	color: var(--danger);
+	font-size: 0.875rem;
+	margin: 0.25rem 0 0.75rem;
+}
+
+.notes-list {
+	list-style: none;
+	padding: 0;
+	margin: 1rem 0 0;
+	display: grid;
+	gap: 0.5rem;
+}
+
+.note-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: 0.75rem 0.875rem;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+}
+
+.muted {
+	color: var(--muted);
+	font-size: 0.875rem;
+}

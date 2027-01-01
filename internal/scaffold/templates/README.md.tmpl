@@ -1,0 +1,35 @@
+# [[.ProjectName]]
+
+Single-binary Go web application scaffolded with [`bridge`](https://github.com/codedbyshoe/bridge).
+
+## Stack
+
+- **HTTP & Routing**: `github.com/codedbyshoe/bridge/httpx`, `middleware`, `server`
+- **Configuration**: `github.com/codedbyshoe/bridge/config` (`.env` + typed environment structs)
+[[- if .HasDB]]
+- **Database**: `github.com/codedbyshoe/bridge/db` (`[[.Database]]`) + `sqlc` + embedded SQL migrations
+[[- end]]
+[[- if .HasFrontend]]
+- **Frontend**: SvelteKit (`adapter-static`) + Svelte 5 Runes + end-to-end `bridge/tsgen` client embedded into the Go binary
+[[- end]]
+
+## Quickstart
+
+```bash
+cp .env.example .env
+make test
+make dev
+```
+
+## Common Commands
+
+Run `make help` to view all targets:
+
+- `make dev` — Start local development
+- `make generate` — Regenerate typed code[[if .HasDB]] (`sqlc`)[[end]][[if .HasFrontend]] (`tsgen`)[[end]]
+[[- if .HasDB]]
+- `make migrate-new name=add_users` — Create the next zero-padded SQL migration
+- `make migrate` / `make migrate-status` / `make migrate-down` — Manage database migrations
+[[- end]]
+- `make test` — Run backend[[if .HasFrontend]] and frontend[[end]] checks
+- `make build` — Produce a single self-contained executable at `bin/[[.ProjectName]]`

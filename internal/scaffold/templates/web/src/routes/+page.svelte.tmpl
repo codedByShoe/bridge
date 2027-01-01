@@ -1,0 +1,91 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { createApiClient, ApiError, type Note } from '#lib/api.gen.ts';
+
+	const api = createApiClient();
+
+	let notes = $state<Note[]>([]);
+	let title = $state('');
+	let loading = $state(true);
+	let fieldErrors = $state<Record<string, string>>({});
+	let bannerError = $state('');
+
+	onMount(async () => {
+		try {
+			notes = await api.listNotes();
+		} catch (err) {
+			bannerError = err instanceof Error ? err.message : 'Failed to load notes';
+		} finally {
+			loading = false;
+		}
+	});
+
+	async function handleCreate(e: SubmitEvent) {
+		e.preventDefault();
+		fieldErrors = {};
+		bannerError = '';
+
+		try {
+			const created = await api.createNote({ title });
+			notes = [created, ...notes];
+			title = '';
+		} catch (err) {
+			if (err instanceof ApiError) {
+				for (const fe of err.errors) {
+					fieldErrors[fe.location] = fe.message;
+				}
+				if (err.errors.length === 0) {
+					bannerError = err.detail ?? err.title;
+				}
+				return;
+			}
+			bannerError = 'Unexpected network error';
+		}
+	}
+
+	async function handleDelete(id: number) {
+		bannerError = '';
+		try {
+			await api.deleteNote({ id });
+			notes = notes.filter((n) => n.id !== id);
+		} catch (err) {
+			bannerError = err instanceof ApiError ? (err.detail ?? err.title) : 'Delete failed';
+		}
+	}
+</script>
+
+<section class="card">
+	<form class="note-form" onsubmit={handleCreate}>
+		<input
+			type="text"
+			placeholder="Add a note..."
+			bind:value={title}
+			aria-label="Note title"
+		/>
+		<button type="submit">Add</button>
+	</form>
+
+	{#if fieldErrors['body.title']}
+		<p class="error-msg">{fieldErrors['body.title']}</p>
+	{/if}
+	{#if bannerError}
+		<p class="error-msg">{bannerError}</p>
+	{/if}
+
+	{#if loading}
+		<p class="muted">Loading notes...</p>
+	{:else if notes.length === 0}
+		<p class="muted">No notes yet. Add your first note above.</p>
+	{:else}
+		<ul class="notes-list">
+			{#each notes as note (note.id)}
+				<li class="note-row">
+					<span>{note.title}</span>
+					<button type="button" class="ghost" onclick={() => handleDelete(note.id)}>
+						Delete
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>

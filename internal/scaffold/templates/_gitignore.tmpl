@@ -1,0 +1,13 @@
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local
+[[- if .HasFrontend]]
+web/node_modules/
+web/.svelte-kit/
+web/build/*
+!web/build/index.html
+[[- end]]

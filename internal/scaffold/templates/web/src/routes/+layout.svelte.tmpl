@@ -1,0 +1,19 @@
+<script lang="ts">
+	import '../app.css';
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		children: Snippet;
+	}
+
+	let { children }: Props = $props();
+</script>
+
+<div class="shell">
+	<header style="margin-bottom: 1.5rem;">
+		<h1 style="margin: 0 0 0.25rem;">[[.ProjectName]]</h1>
+		<p class="muted" style="margin: 0;">Single-binary Go + Svelte 5 starter powered by bridge</p>
+	</header>
+
+	{@render children()}
+</div>

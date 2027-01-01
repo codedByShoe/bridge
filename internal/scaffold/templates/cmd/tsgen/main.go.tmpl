@@ -1,0 +1,17 @@
+package main
+
+import (
+	"log"
+
+	"github.com/codedbyshoe/bridge/tsgen"
+
+	"[[.ModulePath]]/internal/routes"
+)
+
+func main() {
+	router := routes.New(routes.Deps{})
+
+	if err := tsgen.WriteFile("web/src/lib/api.gen.ts", router); err != nil {
+		log.Fatal(err)
+	}
+}

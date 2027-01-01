@@ -125,7 +125,7 @@ When a client sends an invalid payload, `httpx` short-circuits before `createUse
 | `config` | Zero-dependency typed environment and `.env` configuration loader | **Available** |
 | `tsgen` | Zero-dependency TypeScript interfaces and typed `fetch` client from `httpx.Router` | **Available** |
 | `db` | SQLite, PostgreSQL, and MySQL connections, production SQLite tuning, embedded SQL migrations, `sqlc` tx helpers | **Available** |
-| `cmd/bridge` | Project scaffolder CLI (`bridge new`) with `AGENTS.md` playbooks | Planned (Phase 5) |
+| `cmd/bridge` | Interactive & flag-driven project scaffolder CLI (`bridge new`, `bridge migrate new`) with `Makefile` & `AGENTS.md` | **Available** |
 
 > [!TIP]
 > Building with an AI coding agent? Point your agent to `/llms-full.txt` on this documentation site for a single-file Markdown feed of every `bridge` convention and API.

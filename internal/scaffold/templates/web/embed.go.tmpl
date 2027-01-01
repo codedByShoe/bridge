@@ -1,0 +1,9 @@
+package web
+
+import "embed"
+
+// DistFS embeds the compiled SvelteKit adapter-static output directory (web/build)
+// so the Go server binary is 100% self-contained in production.
+//
+//go:embed all:build
+var DistFS embed.FS
