@@ -51,9 +51,6 @@
 				<a href={resolve('/docs/[slug]', { slug: 'introduction' })} class="btn-primary">
 					Read the Documentation →
 				</a>
-				<a href={resolve('/docs/[slug]', { slug: 'routing' })} class="btn-secondary">
-					Explore httpx
-				</a>
 			</div>
 		</div>
 
@@ -66,26 +63,24 @@
 
 	<section class="pillars-grid">
 		<div class="pillar-card">
-			<h3>One Canonical Handler Shape</h3>
+			<h3>One way to write a handler</h3>
 			<p>
-				Every typed route uses <code>func(ctx, *In) (*Out, error)</code>. Path, query, header,
-				cookie, and strict <code>encoding/json/v2</code> bindings precompile once at startup and
-				fail fast on typos.
+				Every endpoint takes a typed input and returns a typed output. Code stays predictable, so
+				it's easy for people and AI agents to read and write.
 			</p>
 		</div>
 		<div class="pillar-card">
-			<h3>Compiler-Checked Validation</h3>
+			<h3>Validation in plain Go</h3>
 			<p>
-				No cryptic struct-tag DSLs for AI agents to hallucinate. Validate inputs with plain Go
-				boolean expressions via <code>v.Check(...)</code> and return aggregated RFC&nbsp;9457
-				<code>422</code> errors automatically.
+				Check requests with ordinary Go code instead of special tag rules. Bad input gets a clear,
+				consistent error response automatically.
 			</p>
 		</div>
 		<div class="pillar-card">
-			<h3>True Single-Binary Stack</h3>
+			<h3>One binary to deploy</h3>
 			<p>
-				Built to embed <code>goose</code> SQL migrations and static + SEO-prerendered SvelteKit
-				builds directly into one Go binary, bridged by zero-dependency TypeScript client generation.
+				Built to ship your API, SvelteKit frontend, and database migrations as a single Go
+				executable. Copy one file to a server and run it.
 			</p>
 		</div>
 	</section>
