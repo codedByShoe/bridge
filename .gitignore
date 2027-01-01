@@ -4,3 +4,4 @@ coverage.out
 docs/node_modules/
 docs/.svelte-kit/
 docs/build/
+tmp/

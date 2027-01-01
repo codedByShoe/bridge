@@ -57,7 +57,7 @@ func (in *CreateBookingInput) Validate(v *httpx.Validator) {
 | :--- | :--- |
 | `v.Check(ok, location, message)` | Records a `FieldError` at `location` when `ok` is `false`. |
 | `v.Checkf(ok, location, format, args...)` | Records a `fmt.Sprintf`-formatted `FieldError` when `ok` is `false`. |
-| `v.AddError(location, message)` | Unconditionally appends a `FieldError` (useful inside `switch` or multi-step blocks). |
+| `v.AddError(location, message)` | Appends a `FieldError` unless an identical `(location, message)` pair was already recorded. |
 | `v.HasErrors()` | Reports whether at least one error has been recorded so far. |
 | `v.Errors()` | Returns a cloned `[]httpx.FieldError` slice. |
 
@@ -90,9 +90,9 @@ When `Body` is an optional pointer (`Body *PasswordChangeBody`), `httpx` automat
 
 ## Composing Embedded Validators
 
-When an input struct embeds a mixin like `httpx.Pagination` and does **not** define its own `Validate` method, Go's standard method promotion automatically runs `Pagination.Validate(v)`.
+When an input struct embeds one or more exported `Validatable` mixins (such as `httpx.Pagination` and a shared `FilterMixin`) and does **not** define its own `Validate` method, `httpx` automatically runs each embedded mixin's `Validate(v)`—even when Go cancels out promoted methods across multiple embedded structs!
 
-If your outer struct *does* define its own `Validate` method, call the embedded validator explicitly—just like standard Go method composition:
+If your outer struct *does* define its own `Validate` method, call the embedded validator explicitly (or customize pagination bounds with `ValidateMax`):
 
 ```go title="Composing Pagination with Custom Checks"
 type ListAuditLogsInput struct {
@@ -101,7 +101,7 @@ type ListAuditLogsInput struct {
 }
 
 func (in *ListAuditLogsInput) Validate(v *httpx.Validator) {
-	in.Pagination.Validate(v)
+	in.Pagination.ValidateMax(v, 250)
 
 	switch in.Severity {
 	case "all", "info", "warn", "error":
@@ -110,6 +110,8 @@ func (in *ListAuditLogsInput) Validate(v *httpx.Validator) {
 	}
 }
 ```
+
+Because `Validator.AddError` deduplicates identical `(location, message)` pairs, even if an outer `Input.Validate(v)` manually calls `in.Body.Validate(v)` on a `Validatable` body struct, field errors are never duplicated.
 
 ## `422 Unprocessable Entity` Response Format
 

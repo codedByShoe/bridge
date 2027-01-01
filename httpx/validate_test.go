@@ -121,8 +121,8 @@ func TestPaginationAndGo127PromotedStructLiterals(t *testing.T) {
 		PerPage:  15,
 		Category: "books",
 	}
-	if direct.Limit() != 15 || direct.Offset() != 30 {
-		t.Fatalf("unexpected limit/offset: limit=%d offset=%d", direct.Limit(), direct.Offset())
+	if direct.Limit() != 15 || direct.Offset() != 30 || direct.Limit64() != 15 || direct.Offset64() != 30 || direct.TotalPages(31) != 3 {
+		t.Fatalf("unexpected pagination helpers: limit=%d offset=%d pages=%d", direct.Limit(), direct.Offset(), direct.TotalPages(31))
 	}
 
 	r := httpx.New()
@@ -150,10 +150,81 @@ func TestPaginationAndGo127PromotedStructLiterals(t *testing.T) {
 		t.Fatalf("unexpected default pagination result: %+v", res)
 	}
 
-	// Out-of-bounds per_page rejected by promoted Pagination.Validate
+	// per_page=200 (common dropdown batch size) is accepted within DefaultMaxPerPage (500)
+	rec200 := httptest.NewRecorder()
+	r.ServeHTTP(rec200, httptest.NewRequest(http.MethodGet, "/items?page=1&per_page=200", nil))
+	if rec200.Code != http.StatusOK {
+		t.Fatalf("got %d for per_page=200, want 200", rec200.Code)
+	}
+
+	// Out-of-bounds per_page (> 500) rejected by promoted Pagination.Validate
 	recInvalid := httptest.NewRecorder()
-	r.ServeHTTP(recInvalid, httptest.NewRequest(http.MethodGet, "/items?page=0&per_page=500", nil))
+	r.ServeHTTP(recInvalid, httptest.NewRequest(http.MethodGet, "/items?page=0&per_page=501", nil))
 	if recInvalid.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("got %d, want 422", recInvalid.Code)
+	}
+}
+
+type delegatingBodyInput struct {
+	Body registerAccountBody
+}
+
+func (in *delegatingBodyInput) Validate(v *httpx.Validator) {
+	// Even if a caller manually delegates to in.Body.Validate(v), httpx
+	// deduplicates identical (location, message) FieldErrors automatically.
+	in.Body.Validate(v)
+}
+
+type FilterMixin struct {
+	Status string `query:"status" default:"active"`
+}
+
+func (f *FilterMixin) Validate(v *httpx.Validator) {
+	v.Check(f.Status == "active" || f.Status == "archived", "query.status", "must be active or archived")
+}
+
+type multiMixinListInput struct {
+	httpx.Pagination
+	FilterMixin
+}
+
+func TestValidatorDeduplicationAndMultipleEmbeddedMixins(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Post("/dedup", func(ctx context.Context, in *delegatingBodyInput) (*httpx.Empty, error) {
+		return &httpx.Empty{}, nil
+	})
+	r.Get("/mixins", func(ctx context.Context, in *multiMixinListInput) (*httpx.Empty, error) {
+		return &httpx.Empty{}, nil
+	})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/dedup", strings.NewReader(`{"email":"bad","age":12}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", rec.Code)
+	}
+	var errResp httpx.Error
+	if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(errResp.Errors) != 2 {
+		t.Fatalf("expected 2 deduplicated errors, got %d: %+v", len(errResp.Errors), errResp.Errors)
+	}
+
+	// Both Pagination.Validate and filterMixin.Validate run despite Go selector cancellation!
+	recMix := httptest.NewRecorder()
+	r.ServeHTTP(recMix, httptest.NewRequest(http.MethodGet, "/mixins?page=0&status=bogus", nil))
+	if recMix.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", recMix.Code)
+	}
+	var mixErr httpx.Error
+	if err := json.Unmarshal(recMix.Body.Bytes(), &mixErr); err != nil {
+		t.Fatal(err)
+	}
+	if len(mixErr.Errors) != 2 {
+		t.Fatalf("expected 2 errors from both embedded mixins, got %d: %+v", len(mixErr.Errors), mixErr.Errors)
 	}
 }

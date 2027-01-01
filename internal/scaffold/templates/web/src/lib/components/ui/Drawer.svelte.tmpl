@@ -1,0 +1,95 @@
+<script lang="ts">
+	import { X } from '@lucide/svelte';
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		open: boolean;
+		title: string;
+		description?: string;
+		size?: 'md' | 'lg';
+		footer?: Snippet;
+		children: Snippet;
+		onclose?: () => void;
+	}
+
+	let {
+		open = $bindable(false),
+		title,
+		description,
+		size = 'md',
+		footer,
+		children,
+		onclose
+	}: Props = $props();
+
+	let dialogEl: HTMLDialogElement | undefined = $state();
+
+	const widthMap = {
+		md: 'max-w-lg',
+		lg: 'max-w-2xl'
+	};
+
+	$effect(() => {
+		if (!dialogEl) return;
+		if (open && !dialogEl.open) {
+			dialogEl.showModal();
+		} else if (!open && dialogEl.open) {
+			dialogEl.close();
+		}
+	});
+
+	function handleClose() {
+		open = false;
+		onclose?.();
+	}
+
+	function handleDialogClick(e: MouseEvent) {
+		// Inner panel spans full height; only clicks on the outer backdrop target dialogEl.
+		if (e.target === dialogEl) {
+			handleClose();
+		}
+	}
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog
+	bind:this={dialogEl}
+	onclose={handleClose}
+	onclick={handleDialogClick}
+	class="m-0 h-dvh max-h-none w-screen max-w-none bg-transparent p-0 outline-none open:flex open:justify-end"
+>
+	<div
+		class={[
+			'flex h-full w-full flex-col border-l border-zinc-200 bg-white text-zinc-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100',
+			widthMap[size]
+		]}
+	>
+		<div class="flex items-start justify-between gap-4 border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
+			<div>
+				<h2 class="text-base font-semibold tracking-tight">{title}</h2>
+				{#if description}
+					<p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
+				{/if}
+			</div>
+			<button
+				type="button"
+				class="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+				aria-label="Close drawer"
+				onclick={handleClose}
+			>
+				<X class="h-4 w-4" />
+			</button>
+		</div>
+
+		<div class="flex-1 overflow-y-auto px-6 py-5">
+			{@render children()}
+		</div>
+
+		{#if footer}
+			<div class="flex items-center justify-end gap-2 border-t border-zinc-200/80 bg-zinc-50/70 px-6 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+				{@render footer()}
+			</div>
+		{/if}
+	</div>
+</dialog>

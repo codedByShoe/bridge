@@ -39,6 +39,7 @@ export interface ApiClientOptions {
 	baseUrl?: string;
 	headers?: HeadersInit;
 }
+[[- if not .Minimal]]
 
 export interface CreateNotePayload {
 	title: string;
@@ -47,16 +48,19 @@ export interface CreateNotePayload {
 export interface DeleteNoteParams {
 	id: number;
 }
+[[- end]]
 
 export interface HealthStatus {
 	status: string;
 }
+[[- if not .Minimal]]
 
 export interface Note {
 	id: number;
 	title: string;
 	created_at: string;
 }
+[[- end]]
 
 function buildQueryString(query: Record<string, unknown>): string {
 	const search = new URLSearchParams();
@@ -157,6 +161,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 			const res = await send("GET", "/api/v1/health", { init });
 			return (await res.json()) as HealthStatus;
 		},
+[[- if not .Minimal]]
 
 		async listNotes(init?: RequestInit): Promise<Note[]> {
 			const res = await send("GET", "/api/v1/notes", { init });
@@ -171,6 +176,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 		async deleteNote(params: DeleteNoteParams, init?: RequestInit): Promise<void> {
 			await send("DELETE", `/api/v1/notes/${encodeURIComponent(String(params.id))}`, { init });
 		},
+[[- end]]
 	};
 }
 

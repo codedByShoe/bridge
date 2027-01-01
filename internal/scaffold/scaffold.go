@@ -32,7 +32,7 @@ const (
 
 // DefaultBridgeVersion is written into generated go.mod files when
 // Options.BridgeVersion is unset and build info does not carry a tagged module version.
-const DefaultBridgeVersion = "v0.1.0"
+const DefaultBridgeVersion = "v0.2.0"
 
 // Options configures [Generate] for creating a new bridge application.
 type Options struct {
@@ -42,6 +42,7 @@ type Options struct {
 	Frontend      string
 	TargetDir     string
 	BridgeVersion string
+	Minimal       bool
 	SkipInstall   bool
 	Stdout        io.Writer
 	Stderr        io.Writer
@@ -139,6 +140,7 @@ type templateData struct {
 	BridgeVersion     string
 	Database          string
 	Frontend          string
+	Minimal           bool
 	HasDB             bool
 	HasFrontend       bool
 	IsSQLite          bool
@@ -225,6 +227,7 @@ func normalizeAndValidateOptions(opts Options) (Options, templateData, error) {
 		BridgeVersion: opts.BridgeVersion,
 		Database:      opts.Database,
 		Frontend:      opts.Frontend,
+		Minimal:       opts.Minimal,
 		HasDB:         opts.Database != DatabaseNone,
 		HasFrontend:   opts.Frontend == FrontendSvelte,
 		IsSQLite:      opts.Database == DatabaseSQLite,
@@ -291,36 +294,67 @@ func selectTemplateSpecs(opts Options) []templateSpec {
 		{tmplPath: "templates/cmd/server/main.go.tmpl", outPath: "cmd/server/main.go"},
 		{tmplPath: "templates/internal/appconfig/config.go.tmpl", outPath: "internal/appconfig/config.go"},
 		{tmplPath: "templates/internal/routes/routes.go.tmpl", outPath: "internal/routes/routes.go"},
-		{tmplPath: "templates/internal/routes/notes.go.tmpl", outPath: "internal/routes/notes.go"},
 		{tmplPath: "templates/internal/routes/routes_test.go.tmpl", outPath: "internal/routes/routes_test.go"},
+	}
+
+	if !opts.Minimal {
+		specs = append(specs,
+			templateSpec{tmplPath: "templates/internal/routes/notes.go.tmpl", outPath: "internal/routes/notes.go"},
+		)
 	}
 
 	if opts.Database != DatabaseNone {
 		specs = append(specs,
 			templateSpec{tmplPath: "templates/sqlc.yaml.tmpl", outPath: "sqlc.yaml"},
 			templateSpec{tmplPath: "templates/internal/db/migrations.go.tmpl", outPath: "internal/db/migrations.go"},
-			templateSpec{tmplPath: "templates/internal/db/migrations/00001_create_notes.sql.tmpl", outPath: "internal/db/migrations/00001_create_notes.sql"},
-			templateSpec{tmplPath: "templates/internal/db/queries/notes.sql.tmpl", outPath: "internal/db/queries/notes.sql"},
 			templateSpec{tmplPath: "templates/internal/db/dbgen/db.go.tmpl", outPath: "internal/db/dbgen/db.go"},
-			templateSpec{tmplPath: "templates/internal/db/dbgen/models.go.tmpl", outPath: "internal/db/dbgen/models.go"},
-			templateSpec{tmplPath: "templates/internal/db/dbgen/notes.sql.go.tmpl", outPath: "internal/db/dbgen/notes.sql.go"},
 		)
+		if opts.Minimal {
+			specs = append(specs,
+				templateSpec{tmplPath: "templates/internal/db/migrations/00001_init.sql.tmpl", outPath: "internal/db/migrations/00001_init.sql"},
+				templateSpec{tmplPath: "templates/internal/db/queries/metadata.sql.tmpl", outPath: "internal/db/queries/metadata.sql"},
+				templateSpec{tmplPath: "templates/internal/db/dbgen/metadata.sql.go.tmpl", outPath: "internal/db/dbgen/metadata.sql.go"},
+			)
+		} else {
+			specs = append(specs,
+				templateSpec{tmplPath: "templates/internal/db/migrations/00001_create_notes.sql.tmpl", outPath: "internal/db/migrations/00001_create_notes.sql"},
+				templateSpec{tmplPath: "templates/internal/db/queries/notes.sql.tmpl", outPath: "internal/db/queries/notes.sql"},
+				templateSpec{tmplPath: "templates/internal/db/dbgen/models.go.tmpl", outPath: "internal/db/dbgen/models.go"},
+				templateSpec{tmplPath: "templates/internal/db/dbgen/notes.sql.go.tmpl", outPath: "internal/db/dbgen/notes.sql.go"},
+			)
+		}
 	}
 
 	if opts.Frontend == FrontendSvelte {
 		specs = append(specs,
 			templateSpec{tmplPath: "templates/cmd/tsgen/main.go.tmpl", outPath: "cmd/tsgen/main.go"},
 			templateSpec{tmplPath: "templates/web/embed.go.tmpl", outPath: "web/embed.go", literal: true},
-			templateSpec{tmplPath: "templates/web/build/index.html.tmpl", outPath: "web/build/index.html"},
+			templateSpec{tmplPath: "templates/web/build/_keep.tmpl", outPath: "web/build/.keep", literal: true},
 			templateSpec{tmplPath: "templates/web/package.json.tmpl", outPath: "web/package.json"},
 			templateSpec{tmplPath: "templates/web/tsconfig.json.tmpl", outPath: "web/tsconfig.json", literal: true},
 			templateSpec{tmplPath: "templates/web/vite.config.ts.tmpl", outPath: "web/vite.config.ts", literal: true},
 			templateSpec{tmplPath: "templates/web/src/app.html.tmpl", outPath: "web/src/app.html"},
 			templateSpec{tmplPath: "templates/web/src/app.css.tmpl", outPath: "web/src/app.css", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/api.gen.ts.tmpl", outPath: "web/src/lib/api.gen.ts", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/api.gen.ts.tmpl", outPath: "web/src/lib/api.gen.ts"},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/index.ts.tmpl", outPath: "web/src/lib/components/ui/index.ts", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/AppShell.svelte.tmpl", outPath: "web/src/lib/components/ui/AppShell.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Badge.svelte.tmpl", outPath: "web/src/lib/components/ui/Badge.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Button.svelte.tmpl", outPath: "web/src/lib/components/ui/Button.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Card.svelte.tmpl", outPath: "web/src/lib/components/ui/Card.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/DataTable.svelte.tmpl", outPath: "web/src/lib/components/ui/DataTable.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Drawer.svelte.tmpl", outPath: "web/src/lib/components/ui/Drawer.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/EmptyState.svelte.tmpl", outPath: "web/src/lib/components/ui/EmptyState.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Field.svelte.tmpl", outPath: "web/src/lib/components/ui/Field.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Input.svelte.tmpl", outPath: "web/src/lib/components/ui/Input.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Modal.svelte.tmpl", outPath: "web/src/lib/components/ui/Modal.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/PageHeader.svelte.tmpl", outPath: "web/src/lib/components/ui/PageHeader.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Pagination.svelte.tmpl", outPath: "web/src/lib/components/ui/Pagination.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Select.svelte.tmpl", outPath: "web/src/lib/components/ui/Select.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/StatCard.svelte.tmpl", outPath: "web/src/lib/components/ui/StatCard.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Textarea.svelte.tmpl", outPath: "web/src/lib/components/ui/Textarea.svelte", literal: true},
 			templateSpec{tmplPath: "templates/web/src/routes/+layout.ts.tmpl", outPath: "web/src/routes/+layout.ts", literal: true},
 			templateSpec{tmplPath: "templates/web/src/routes/+layout.svelte.tmpl", outPath: "web/src/routes/+layout.svelte"},
-			templateSpec{tmplPath: "templates/web/src/routes/+page.svelte.tmpl", outPath: "web/src/routes/+page.svelte", literal: true},
+			templateSpec{tmplPath: "templates/web/src/routes/+page.svelte.tmpl", outPath: "web/src/routes/+page.svelte"},
 		)
 	}
 

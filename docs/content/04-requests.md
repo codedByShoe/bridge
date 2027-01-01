@@ -161,7 +161,7 @@ func handleStripeWebhook(ctx context.Context, in *StripeWebhookInput) (*httpx.Em
 
 Anonymous embedded structs are flattened recursively during precompilation, making it effortless to share common query or header mixins across dozens of endpoints.
 
-`httpx` ships with a built-in `httpx.Pagination` struct (`page` defaulting to `1`, `per_page` defaulting to `20`, validated between `1` and `100`, with `Limit()` and `Offset()` SQL helpers). Because promoted field keys are supported in composite literals, you can even construct embedded inputs flatly in tests:
+`httpx` ships with a built-in `httpx.Pagination` struct (`page` defaulting to `1`, `per_page` defaulting to `20`, validated between `1` and `500` by default or customized via `ValidateMax(v, max)`), complete with `Limit()`, `Limit64()`, `Offset()`, `Offset64()`, and `TotalPages(total)` helpers. Because promoted field keys are supported in composite literals, you can even construct embedded inputs flatly in tests:
 
 ```go title="Composing httpx.Pagination"
 type ListUsersInput struct {
@@ -170,13 +170,14 @@ type ListUsersInput struct {
 }
 
 func listUsers(ctx context.Context, in *ListUsersInput) (*ListUsersOutput, error) {
-	// Ready for sqlc: LIMIT in.Limit() OFFSET in.Offset()
+	// Ready for sqlc with zero int64 casts:
 	rows, err := queries.ListUsers(ctx, db.ListUsersParams{
 		Role:   in.Role,
-		Limit:  int64(in.Limit()),
-		Offset: int64(in.Offset()),
+		Limit:  in.Limit64(),
+		Offset: in.Offset64(),
 	})
 	// ...
+	// totalPages := in.TotalPages(totalCount)
 }
 
 // Promoted fields Page and PerPage work directly in struct literals:

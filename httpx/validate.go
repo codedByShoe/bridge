@@ -35,12 +35,17 @@ func (v *Validator) Checkf(ok bool, location, format string, args ...any) {
 	}
 }
 
-// AddError unconditionally appends a field error at location.
+// AddError appends a field error at location unless an identical
+// (location, message) pair has already been recorded on v.
 func (v *Validator) AddError(location, message string) {
-	v.errors = append(v.errors, FieldError{
+	fe := FieldError{
 		Location: location,
 		Message:  message,
-	})
+	}
+	if slices.Contains(v.errors, fe) {
+		return
+	}
+	v.errors = append(v.errors, fe)
 }
 
 // HasErrors reports whether at least one validation error has been recorded.

@@ -50,6 +50,7 @@ bridge new billing-api --database mysql --frontend none
 | `--database <engine>` | `sqlite` | `sqlite`, `postgres`, `mysql`, or `none`. |
 | `--frontend <stack>` | `svelte` | `svelte` (embedded SvelteKit `adapter-static` + Svelte 5 + `tsgen`) or `none`. |
 | `--dir <path>` | `./<name>` | Destination directory (must not exist or must be empty). |
+| `--minimal` | `false` | Scaffolds a minimal app shell (`/api/v1/health` + UI shell) without the starter `notes` example. |
 | `--skip-install` | `false` | Skips post-scaffold `git init`, `go mod tidy`, and `pnpm --dir web install`. |
 | `-y`, `--yes` | `false` | Non-interactive mode; accepts defaults for any omitted flags without prompting. |
 
@@ -81,12 +82,25 @@ myapp/
 │       ├── notes.go                 # Starter resource handlers + validation + WithTxResult
 │       └── routes_test.go           # Ready-to-run httptest suite
 └── web/
-    ├── embed.go                     # //go:embed all:build
-    ├── vite.config.ts               # adapter-static (200.html SPA fallback) + /api proxy to :8080
+    ├── embed.go                     # //go:embed all:build (with tracked build/.keep)
+    ├── vite.config.ts               # Tailwind v4 + adapter-static (200.html) + /api proxy
     └── src/
-        ├── lib/api.gen.ts           # Pre-generated TypeScript models, ApiError, & createApiClient
-        └── routes/+page.svelte      # Working Svelte 5 Runes UI wired to the Go API
+        ├── app.css                  # @import 'tailwindcss' + neutral Zinc light/dark tokens
+        ├── lib/
+        │   ├── api.gen.ts           # Pre-generated TypeScript models, ApiError, & createApiClient
+        │   └── components/ui/       # 15 zero-dependency Svelte 5 UI primitives + Lucide icons
+        └── routes/+page.svelte      # Starter view built with AppShell, DataTable, Modal, & Field
 ```
+
+## Built-In Svelte 5 UI Primitive Kit (`web/src/lib/components/ui/`)
+
+Just as `httpx` gives AI agents and human engineers one canonical way to structure Go handlers, every `--frontend svelte` project ships with **Tailwind CSS v4 (`@tailwindcss/vite`)**, **`@lucide/svelte`** icons, and 15 lightweight, zero-dependency Svelte 5 Runes UI primitives in `web/src/lib/components/ui/index.ts`:
+
+- **Layout & Navigation**: `AppShell` (responsive desktop sidebar + mobile drawer + sticky header) and `PageHeader`.
+- **Data Display**: `Card`, `StatCard` (`tabular-nums` KPI tiles), `DataTable` (responsive bordered table container), `Badge`, `EmptyState`, and `Pagination` (which stays accessible even when filtering or deleting empties the current page).
+- **Forms & Overlays**: `Button` (with `loading` spinner), `Field` (wired directly for `ApiError` `fieldErrors['body.field']`), `Input`, `Select`, `Textarea`, `Modal`, and `Drawer` (built on native `<dialog>` with proper inner-panel click isolation).
+
+Because agents compose directly from `#lib/components/ui/index.ts` and Tailwind utilities instead of inventing multi-hundred-line custom stylesheets from scratch, generated interfaces stay visually consistent across light and dark modes.
 
 ## Unified `Makefile` Workflow
 

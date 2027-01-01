@@ -1,0 +1,169 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { Menu, X } from '@lucide/svelte';
+	import type { Component, Snippet } from 'svelte';
+
+	export interface NavItem {
+		href: string;
+		label: string;
+		icon?: Component<{ class?: string }>;
+		badge?: string | number;
+	}
+
+	interface Props {
+		brand: string;
+		subtitle?: string;
+		navItems?: NavItem[];
+		headerActions?: Snippet;
+		children: Snippet;
+	}
+
+	let { brand, subtitle, navItems = [], headerActions, children }: Props = $props();
+	let mobileOpen = $state(false);
+
+	function isActive(href: string, currentPath: string): boolean {
+		if (href === '/') return currentPath === '/';
+		return currentPath === href || currentPath.startsWith(`${href}/`);
+	}
+</script>
+
+<div class="min-h-screen flex bg-zinc-50 dark:bg-zinc-950">
+	{#if navItems.length > 0}
+		<!-- Desktop Sidebar -->
+		<aside
+			class="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col border-r border-zinc-200/80 bg-white dark:border-zinc-800/80 dark:bg-zinc-900/70"
+		>
+			<div class="flex h-14 items-center gap-2.5 border-b border-zinc-200/80 px-5 dark:border-zinc-800/80">
+				<span class="flex h-7 w-7 items-center justify-center rounded-lg bg-zinc-900 text-xs font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
+					{brand.slice(0, 1).toUpperCase()}
+				</span>
+				<div class="min-w-0">
+					<p class="truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+						{brand}
+					</p>
+					{#if subtitle}
+						<p class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">{subtitle}</p>
+					{/if}
+				</div>
+			</div>
+
+			<nav class="flex-1 space-y-1 p-3" aria-label="Main navigation">
+				{#each navItems as item (item.href)}
+					<a
+						href={item.href}
+						class={[
+							'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+							isActive(item.href, page.url.pathname)
+								? 'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white'
+								: 'text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
+						]}
+					>
+						<span class="flex items-center gap-2.5 truncate">
+							{#if item.icon}
+								<item.icon class="h-4 w-4 shrink-0 opacity-80" />
+							{/if}
+							<span class="truncate">{item.label}</span>
+						</span>
+						{#if item.badge !== undefined}
+							<span class="rounded-full bg-zinc-200/80 px-2 py-0.5 text-xs font-medium tabular-nums text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+								{item.badge}
+							</span>
+						{/if}
+					</a>
+				{/each}
+			</nav>
+		</aside>
+
+		<!-- Mobile Drawer -->
+		{#if mobileOpen}
+			<div class="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
+				<button
+					type="button"
+					class="fixed inset-0 bg-zinc-950/50 backdrop-blur-[2px]"
+					aria-label="Close navigation menu"
+					onclick={() => (mobileOpen = false)}
+				></button>
+				<div class="relative z-10 flex w-64 max-w-[80vw] flex-col bg-white shadow-xl dark:bg-zinc-900">
+					<div class="flex h-14 items-center justify-between border-b border-zinc-200 px-4 dark:border-zinc-800">
+						<span class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{brand}</span>
+						<button
+							type="button"
+							class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+							aria-label="Close menu"
+							onclick={() => (mobileOpen = false)}
+						>
+							<X class="h-4 w-4" />
+						</button>
+					</div>
+					<nav class="flex-1 space-y-1 p-3">
+						{#each navItems as item (item.href)}
+							<a
+								href={item.href}
+								onclick={() => (mobileOpen = false)}
+								class={[
+									'flex items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-sm font-medium',
+									isActive(item.href, page.url.pathname)
+										? 'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-white'
+										: 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60'
+								]}
+							>
+								<span class="flex items-center gap-2.5 truncate">
+									{#if item.icon}
+										<item.icon class="h-4 w-4 shrink-0" />
+									{/if}
+									<span>{item.label}</span>
+								</span>
+								{#if item.badge !== undefined}
+									<span class="rounded-full bg-zinc-200/80 px-2 py-0.5 text-xs tabular-nums dark:bg-zinc-800">
+										{item.badge}
+									</span>
+								{/if}
+							</a>
+						{/each}
+					</nav>
+				</div>
+			</div>
+		{/if}
+	{/if}
+
+	<div class="flex min-w-0 flex-1 flex-col">
+		<!-- Top Bar -->
+		<header
+			class="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-zinc-200/80 bg-white/85 px-4 backdrop-blur-md sm:px-6 lg:px-8 dark:border-zinc-800/80 dark:bg-zinc-950/85"
+		>
+			<div class="flex items-center gap-3">
+				{#if navItems.length > 0}
+					<button
+						type="button"
+						class="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-100 lg:hidden dark:text-zinc-400 dark:hover:bg-zinc-800"
+						aria-label="Open navigation menu"
+						onclick={() => (mobileOpen = true)}
+					>
+						<Menu class="h-5 w-5" />
+					</button>
+				{/if}
+				<div class={['flex items-center gap-2.5', navItems.length > 0 ? 'lg:hidden' : '']}>
+					<span class="flex h-6 w-6 items-center justify-center rounded-md bg-zinc-900 text-xs font-bold text-white dark:bg-zinc-100 dark:text-zinc-900">
+						{brand.slice(0, 1).toUpperCase()}
+					</span>
+					<span class="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+						{brand}
+					</span>
+					{#if subtitle}
+						<span class="hidden text-xs text-zinc-500 sm:inline dark:text-zinc-400">· {subtitle}</span>
+					{/if}
+				</div>
+			</div>
+
+			{#if headerActions}
+				<div class="flex items-center gap-2">
+					{@render headerActions()}
+				</div>
+			{/if}
+		</header>
+
+		<main class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+			{@render children()}
+		</main>
+	</div>
+</div>

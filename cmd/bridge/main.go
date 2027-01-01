@@ -96,6 +96,7 @@ func runNew(
 		database    string
 		frontend    string
 		targetDir   string
+		minimal     bool
 		skipInstall bool
 		assumeYes   bool
 	)
@@ -104,6 +105,7 @@ func runNew(
 	fs.StringVar(&database, "database", scaffold.DatabaseSQLite, "Database engine: sqlite, postgres, mysql, or none")
 	fs.StringVar(&frontend, "frontend", scaffold.FrontendSvelte, "Frontend stack: svelte or none")
 	fs.StringVar(&targetDir, "dir", "", "Output directory (defaults to ./<name>)")
+	fs.BoolVar(&minimal, "minimal", false, "Scaffold a minimal app shell without the starter notes example")
 	fs.BoolVar(&skipInstall, "skip-install", false, "Skip post-scaffold git init, go mod tidy, and pnpm install")
 	fs.BoolVar(&assumeYes, "yes", false, "Accept defaults without interactive prompts")
 	fs.BoolVar(&assumeYes, "y", false, "Shorthand for --yes")
@@ -117,11 +119,13 @@ Flags:
   --database <engine>   sqlite | postgres | mysql | none (default: sqlite)
   --frontend <stack>    svelte | none (default: svelte)
   --dir <path>          Destination directory (default: ./<name>)
+  --minimal             Omit starter notes example migration, handlers, and UI
   --skip-install        Skip git init, go mod tidy, and pnpm install
   -y, --yes             Accept defaults without interactive prompts`)
 	}
 
 	boolFlags := map[string]bool{
+		"minimal":      true,
 		"skip-install": true,
 		"yes":          true,
 		"y":            true,
@@ -210,6 +214,7 @@ Flags:
 		Frontend:      frontend,
 		TargetDir:     targetDir,
 		BridgeVersion: detectBridgeVersion(),
+		Minimal:       minimal,
 		SkipInstall:   skipInstall,
 		Stdout:        stdout,
 		Stderr:        stderr,

@@ -1,0 +1,8 @@
+-- name: GetMetadata :one
+SELECT key, value
+FROM app_metadata
+[[- if .IsPostgres]]
+WHERE key = $1;
+[[- else]]
+WHERE key = ?;
+[[- end]]

@@ -58,13 +58,17 @@ func New(deps Deps) *httpx.Router {
 		middleware.SecureHeaders(),
 	)
 
+[[- if not .Minimal]]
 	h := newNotesHandler(deps)
+[[- end]]
 
 	api := r.Group("/api/v1")
 	api.Get("/health", checkHealth, httpx.WithOperationID("checkHealth"))
+[[- if not .Minimal]]
 	api.Get("/notes", h.listNotes, httpx.WithOperationID("listNotes"))
 	api.Post("/notes", h.createNote, httpx.WithOperationID("createNote"))
 	api.Delete("/notes/{id}", h.deleteNote, httpx.WithOperationID("deleteNote"))
+[[- end]]
 
 [[- if .HasFrontend]]
 	r.Fallback(middleware.StaticHandler(middleware.StaticConfig{
