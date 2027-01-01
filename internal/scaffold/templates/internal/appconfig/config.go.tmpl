@@ -1,0 +1,24 @@
+package appconfig
+
+import (
+	"log/slog"
+	"time"
+
+	"github.com/codedbyshoe/bridge/config"
+)
+
+// Config defines all runtime environment settings for the application.
+type Config struct {
+	Env             string        `env:"APP_ENV" default:"development"`
+	HTTPAddr        string        `env:"HTTP_ADDR" default:":8080"`
+	LogLevel        slog.Level    `env:"LOG_LEVEL" default:"info"`
+	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" default:"10s"`
+[[- if .HasDB]]
+	DBURL           string        `env:"DB_URL" default:"[[.DefaultDBURL]]"`
+[[- end]]
+}
+
+// Load parses environment variables and optional .env files into Config.
+func Load() (Config, error) {
+	return config.Load[Config]()
+}

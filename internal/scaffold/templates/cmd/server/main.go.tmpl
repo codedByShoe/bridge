@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+[[- if .HasDB]]
+	"database/sql"
+[[- end]]
+	"fmt"
+	"log/slog"
+	"os"
+
+[[- if .HasDB]]
+	_ "[[.DriverImport]]"
+
+	"github.com/codedbyshoe/bridge/db"
+[[- end]]
+	"github.com/codedbyshoe/bridge/server"
+
+	"[[.ModulePath]]/internal/appconfig"
+[[- if .HasDB]]
+	appdb "[[.ModulePath]]/internal/db"
+	"[[.ModulePath]]/internal/db/dbgen"
+[[- end]]
+	"[[.ModulePath]]/internal/routes"
+)
+
+func main() {
+	if err := run(context.Background(), os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	cfg, err := appconfig.Load()
+	if err != nil {
+		return err
+	}
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: cfg.LogLevel,
+	}))
+
+[[- if .HasDB]]
+	sqlDB, err := db.Open(ctx, db.Config{
+		URL:     cfg.DBURL,
+		Dialect: [[.BridgeDialectExpr]],
+	})
+	if err != nil {
+		return err
+	}
+
+	migCfg := db.MigrateConfig{
+		Dir:    "migrations",
+		Logger: logger,
+	}
+
+	if len(args) > 0 {
+		defer func() { _ = db.Close(ctx, sqlDB, [[.BridgeDialectExpr]]) }()
+		return runMigrationCommand(ctx, args[0], sqlDB, migCfg)
+	}
+
+	if _, err := db.Migrate(ctx, sqlDB, [[.BridgeDialectExpr]], appdb.Migrations, migCfg); err != nil {
+		_ = db.Close(ctx, sqlDB, [[.BridgeDialectExpr]])
+		return err
+	}
+
+	router := routes.New(routes.Deps{
+		Logger:  logger,
+		DB:      sqlDB,
+		Queries: dbgen.New(sqlDB),
+	})
+
+	srv := server.New(router, server.Config{
+		Addr:            cfg.HTTPAddr,
+		Logger:          logger,
+		ShutdownTimeout: cfg.ShutdownTimeout,
+		OnShutdown: []func(context.Context) error{
+			func(shutdownCtx context.Context) error {
+				return db.Close(shutdownCtx, sqlDB, [[.BridgeDialectExpr]])
+			},
+		},
+	})
+[[- else]]
+	_ = args
+	router := routes.New(routes.Deps{
+		Logger: logger,
+	})
+
+	srv := server.New(router, server.Config{
+		Addr:            cfg.HTTPAddr,
+		Logger:          logger,
+		ShutdownTimeout: cfg.ShutdownTimeout,
+	})
+[[- end]]
+
+	logger.Info("starting server", "addr", cfg.HTTPAddr, "env", cfg.Env)
+	return srv.Run(ctx)
+}
+[[- if .HasDB]]
+
+func runMigrationCommand(ctx context.Context, cmd string, sqlDB *sql.DB, migCfg db.MigrateConfig) error {
+	switch cmd {
+	case "migrate":
+		res, err := db.Migrate(ctx, sqlDB, [[.BridgeDialectExpr]], appdb.Migrations, migCfg)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Applied %d migration(s).\n", len(res))
+		return nil
+
+	case "migrate:rollback":
+		res, err := db.Rollback(ctx, sqlDB, [[.BridgeDialectExpr]], appdb.Migrations, migCfg)
+		if err != nil {
+			return err
+		}
+		if res.Version == 0 {
+			fmt.Println("No applied migrations to roll back.")
+			return nil
+		}
+		fmt.Printf("Rolled back %s (version %d).\n", res.Filename, res.Version)
+		return nil
+
+	case "migrate:status":
+		statuses, err := db.Status(ctx, sqlDB, [[.BridgeDialectExpr]], appdb.Migrations, migCfg)
+		if err != nil {
+			return err
+		}
+		for _, s := range statuses {
+			state := "pending"
+			if s.Applied {
+				state = "applied (" + s.AppliedAt.Format("2006-01-02 15:04:05Z") + ")"
+			}
+			fmt.Printf("  %05d  %-28s  %s\n", s.Version, s.Name, state)
+		}
+		return nil
+
+	default:
+		return fmt.Errorf("unknown command %q (supported: migrate, migrate:rollback, migrate:status)", cmd)
+	}
+}
+[[- end]]

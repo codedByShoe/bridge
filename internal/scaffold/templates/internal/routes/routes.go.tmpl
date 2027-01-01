@@ -1,0 +1,84 @@
+package routes
+
+import (
+	"context"
+[[- if .HasDB]]
+	"database/sql"
+[[- end]]
+	"log/slog"
+
+	"github.com/codedbyshoe/bridge/httpx"
+	"github.com/codedbyshoe/bridge/middleware"
+[[- if .HasDB]]
+
+	"[[.ModulePath]]/internal/db/dbgen"
+[[- end]]
+[[- if .HasFrontend]]
+	"[[.ModulePath]]/web"
+[[- end]]
+)
+
+// Deps bundles dependencies injected into the HTTP router.
+type Deps struct {
+	Logger *slog.Logger
+[[- if .HasDB]]
+	DB      *sql.DB
+	Queries *dbgen.Queries
+[[- end]]
+}
+
+// HealthStatus is the JSON body returned by GET /api/v1/health.
+type HealthStatus struct {
+	Status string `json:"status"`
+}
+
+// HealthOutput wraps HealthStatus for httpx.
+type HealthOutput struct {
+	Body HealthStatus
+}
+
+// New constructs the application's single *httpx.Router.
+// Both cmd/server and cmd/tsgen call New so backend routes and generated
+// TypeScript types never drift apart.
+func New(deps Deps) *httpx.Router {
+	logger := deps.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	r := httpx.New(httpx.WithLogger(logger))
+	r.Use(
+		middleware.RequestID(),
+		middleware.RealIP(middleware.RealIPConfig{}),
+		middleware.Logger(middleware.LoggerConfig{
+			Logger:    logger,
+			SkipPaths: []string{"/api/v1/health"},
+		}),
+		middleware.Recover(middleware.RecoverConfig{Logger: logger}),
+		middleware.SecureHeaders(),
+	)
+
+	h := newNotesHandler(deps)
+
+	api := r.Group("/api/v1")
+	api.Get("/health", checkHealth, httpx.WithOperationID("checkHealth"))
+	api.Get("/notes", h.listNotes, httpx.WithOperationID("listNotes"))
+	api.Post("/notes", h.createNote, httpx.WithOperationID("createNote"))
+	api.Delete("/notes/{id}", h.deleteNote, httpx.WithOperationID("deleteNote"))
+
+[[- if .HasFrontend]]
+	r.Fallback(middleware.StaticHandler(middleware.StaticConfig{
+		FS:   web.DistFS,
+		Root: "build",
+		SPA:  true,
+	}))
+[[- end]]
+
+	return r
+}
+
+func checkHealth(_ context.Context, _ *httpx.Empty) (*HealthOutput, error) {
+	return &HealthOutput{
+		Body: HealthStatus{Status: "ok"},
+	}, nil
+}

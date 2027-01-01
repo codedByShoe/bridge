@@ -1,0 +1,14 @@
+module [[.ModulePath]]
+
+go 1.27
+
+require (
+	github.com/codedbyshoe/bridge [[.BridgeVersion]]
+[[- if .HasDB]]
+	[[.DriverModPath]] [[.DriverModVersion]]
+[[- end]]
+)
+[[- if .HasDB]]
+
+tool github.com/sqlc-dev/sqlc/cmd/sqlc
+[[- end]]

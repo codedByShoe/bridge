@@ -1,0 +1,9 @@
+package db
+
+import "embed"
+
+// Migrations embeds all numbered SQL migration files for runtime execution
+// via github.com/codedbyshoe/bridge/db.Migrate.
+//
+//go:embed migrations/*.sql
+var Migrations embed.FS

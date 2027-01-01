@@ -25,7 +25,7 @@ go get github.com/codedbyshoe/bridge
 4. **`config`** *(Implemented)* — Zero-dependency typed environment and `.env` configuration loader with single-pass error aggregation.
 5. **`tsgen`** *(Implemented)* — Zero-dependency TypeScript interfaces and typed `fetch` API client generator driven directly by `httpx.Router.Routes()`.
 6. **`db`** *(Implemented)* — Zero-dependency `*sql.DB` connection helper (`sqlite`, `postgres`, `mysql`) with production SQLite tuning, embedded `-- migrate:up` / `-- migrate:down` SQL migration runner, and generic `sqlc` transaction helpers.
-7. **`cmd/bridge`** *(Planned)* — CLI scaffolder (`bridge new myapp --database sqlite|postgres|mysql --frontend svelte|none`) with generated `AGENTS.md` guardrails.
+7. **`cmd/bridge`** *(Implemented)* — Zero-dependency CLI scaffolder (`bridge new`, `bridge migrate new`) generating single-binary Go + `sqlc` + SvelteKit projects with a unified `Makefile` and stack-tailored `AGENTS.md` guardrails.
 
 ## Quickstart: `httpx`
 

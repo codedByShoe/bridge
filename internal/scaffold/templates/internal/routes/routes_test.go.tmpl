@@ -1,0 +1,91 @@
+package routes_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+[[- if .IsSQLite]]
+	_ "modernc.org/sqlite"
+
+	"github.com/codedbyshoe/bridge/db"
+
+	appdb "[[.ModulePath]]/internal/db"
+	"[[.ModulePath]]/internal/db/dbgen"
+[[- end]]
+	"[[.ModulePath]]/internal/routes"
+)
+
+func TestHealthAndValidationContracts(t *testing.T) {
+	t.Parallel()
+
+	r := routes.New(routes.Deps{})
+
+	// 1. Health endpoint responds 200 OK
+	healthRec := httptest.NewRecorder()
+	r.ServeHTTP(healthRec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/health status = %d, want 200", healthRec.Code)
+	}
+
+	// 2. Invalid POST /api/v1/notes payload is rejected with 422 before hitting storage
+	badRec := httptest.NewRecorder()
+	badReq := httptest.NewRequest(http.MethodPost, "/api/v1/notes", strings.NewReader(`{"title":"x"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /api/v1/notes invalid payload status = %d, want 422 (%s)", badRec.Code, badRec.Body.String())
+	}
+}
+[[- if or .IsSQLite (not .HasDB)]]
+
+func TestNotesLifecycle(t *testing.T) {
+	t.Parallel()
+
+[[- if .IsSQLite]]
+	sqlDB, err := db.Open(t.Context(), db.Config{
+		URL:     ":memory:",
+		Dialect: db.SQLite,
+	})
+	if err != nil {
+		t.Fatalf("open in-memory sqlite: %v", err)
+	}
+	defer func() { _ = db.Close(t.Context(), sqlDB, db.SQLite) }()
+
+	if _, err := db.Migrate(t.Context(), sqlDB, db.SQLite, appdb.Migrations, db.MigrateConfig{Dir: "migrations"}); err != nil {
+		t.Fatalf("migrate in-memory sqlite: %v", err)
+	}
+
+	r := routes.New(routes.Deps{
+		DB:      sqlDB,
+		Queries: dbgen.New(sqlDB),
+	})
+[[- else]]
+	r := routes.New(routes.Deps{})
+[[- end]]
+
+	// Create a note
+	createRec := httptest.NewRecorder()
+	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/notes", strings.NewReader(`{"title":"Ship single binary"}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/notes status = %d, want 201 (%s)", createRec.Code, createRec.Body.String())
+	}
+
+	// List notes
+	listRec := httptest.NewRecorder()
+	r.ServeHTTP(listRec, httptest.NewRequest(http.MethodGet, "/api/v1/notes", nil))
+	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), "Ship single binary") {
+		t.Fatalf("GET /api/v1/notes = (%d, %s)", listRec.Code, listRec.Body.String())
+	}
+
+	// Delete note #1
+	delRec := httptest.NewRecorder()
+	r.ServeHTTP(delRec, httptest.NewRequest(http.MethodDelete, "/api/v1/notes/1", nil))
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /api/v1/notes/1 status = %d, want 204", delRec.Code)
+	}
+}
+[[- end]]

@@ -1,0 +1,61 @@
+APP_NAME := [[.ProjectName]]
+BIN_DIR  := bin
+
+.PHONY: help dev generate build test clean[[if .HasDB]] migrate migrate-down migrate-status migrate-new[[end]]
+
+help: ## Show available project commands
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make <target>\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  %-16s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+[[- if .HasFrontend]]
+dev: ## Run Go API server (:8080) and Vite frontend dev server (:5173)
+	@trap 'kill 0' INT TERM EXIT; \
+		go run ./cmd/server & \
+		pnpm --dir web run dev
+[[- else]]
+dev: ## Run Go API server (:8080)
+	go run ./cmd/server
+[[- end]]
+
+generate: ## Run code generators[[if and .HasDB .HasFrontend]] (sqlc + tsgen)[[else if .HasDB]] (sqlc)[[else if .HasFrontend]] (tsgen)[[end]]
+[[- if .HasDB]]
+	go tool sqlc generate
+[[- end]]
+[[- if .HasFrontend]]
+	go run ./cmd/tsgen
+[[- end]]
+[[- if and (not .HasDB) (not .HasFrontend)]]
+	@echo "No code generators configured for this stack."
+[[- end]]
+
+[[- if .HasDB]]
+
+migrate: ## Apply all pending embedded SQL migrations
+	go run ./cmd/server migrate
+
+migrate-down: ## Roll back the most recently applied SQL migration
+	go run ./cmd/server migrate:rollback
+
+migrate-status: ## Show status of all embedded SQL migrations
+	go run ./cmd/server migrate:status
+
+migrate-new: ## Create a new migration: make migrate-new name=create_orders
+	@test -n "$(name)" || (echo "Usage: make migrate-new name=<migration_name>" && exit 1)
+	bridge migrate new "$(name)"
+[[- end]]
+
+build: ## Build a self-contained single production binary in bin/[[.ProjectName]]
+[[- if .HasFrontend]]
+	pnpm --dir web run build
+[[- end]]
+	@mkdir -p $(BIN_DIR)
+	go build -trimpath -o $(BIN_DIR)/$(APP_NAME) ./cmd/server
+
+test: ## Run Go vet, race tests[[if .HasFrontend]], and SvelteKit type checks[[end]]
+	go vet ./...
+	go test -race ./...
+[[- if .HasFrontend]]
+	pnpm --dir web run check
+[[- end]]
+
+clean: ## Remove compiled binaries
+	rm -rf $(BIN_DIR)

@@ -1,0 +1,186 @@
+package routes
+
+import (
+	"context"
+	"net/http"
+[[- if not .HasDB]]
+	"slices"
+[[- end]]
+	"strings"
+[[- if or (not .HasDB) .IsMySQL]]
+	"time"
+[[- end]]
+[[- if not .HasDB]]
+	"sync"
+[[- end]]
+
+[[- if .HasDB]]
+	"github.com/codedbyshoe/bridge/db"
+[[- end]]
+	"github.com/codedbyshoe/bridge/httpx"
+[[- if .HasDB]]
+
+	"[[.ModulePath]]/internal/db/dbgen"
+[[- end]]
+)
+
+// Note is the public API representation of a note item.
+type Note struct {
+	ID        int64  `json:"id"`
+	Title     string `json:"title"`
+	CreatedAt string `json:"created_at"`
+}
+
+// ListNotesOutput wraps the notes list response.
+type ListNotesOutput struct {
+	Body []Note
+}
+
+// CreateNotePayload is the JSON request body for POST /api/v1/notes.
+type CreateNotePayload struct {
+	Title string `json:"title"`
+}
+
+// CreateNoteInput defines the request contract for POST /api/v1/notes.
+type CreateNoteInput struct {
+	Body CreateNotePayload
+}
+
+// Validate enforces field constraints on CreateNoteInput before the handler executes.
+func (in *CreateNoteInput) Validate(v *httpx.Validator) {
+	title := strings.TrimSpace(in.Body.Title)
+	v.Check(len(title) >= 2, "body.title", "must be at least 2 characters")
+	v.Check(len(title) <= 200, "body.title", "must be 200 characters or fewer")
+}
+
+// CreateNoteOutput wraps a newly created Note with HTTP 201 Created.
+type CreateNoteOutput struct {
+	Status int `json:"-"`
+	Body   Note
+}
+
+// DeleteNoteInput binds the {id} path parameter for DELETE /api/v1/notes/{id}.
+type DeleteNoteInput struct {
+	ID int64 `path:"id"`
+}
+
+type notesHandler struct {
+[[- if .HasDB]]
+	deps Deps
+[[- else]]
+	mu     sync.Mutex
+	nextID int64
+	items  []Note
+[[- end]]
+}
+
+func newNotesHandler(deps Deps) *notesHandler {
+[[- if .HasDB]]
+	return &notesHandler{deps: deps}
+[[- else]]
+	_ = deps
+	return &notesHandler{nextID: 1}
+[[- end]]
+}
+
+func (h *notesHandler) listNotes(ctx context.Context, _ *httpx.Empty) (*ListNotesOutput, error) {
+[[- if .HasDB]]
+	rows, err := h.deps.Queries.ListNotes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	notes := make([]Note, 0, len(rows))
+	for _, row := range rows {
+		notes = append(notes, toNote(row))
+	}
+	return &ListNotesOutput{Body: notes}, nil
+[[- else]]
+	_ = ctx
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := slices.Clone(h.items)
+	slices.Reverse(out)
+	return &ListNotesOutput{Body: out}, nil
+[[- end]]
+}
+
+func (h *notesHandler) createNote(ctx context.Context, in *CreateNoteInput) (*CreateNoteOutput, error) {
+	title := strings.TrimSpace(in.Body.Title)
+[[- if .HasDB]]
+	created, err := db.WithTxResult(ctx, h.deps.DB, h.deps.Queries, func(ctx context.Context, q *dbgen.Queries) (dbgen.Note, error) {
+[[- if .IsMySQL]]
+		now := time.Now().UTC().Format(time.RFC3339)
+		res, execErr := q.InsertNote(ctx, dbgen.InsertNoteParams{
+			Title:     title,
+			CreatedAt: now,
+		})
+		if execErr != nil {
+			return dbgen.Note{}, execErr
+		}
+		id, idErr := res.LastInsertId()
+		if idErr != nil {
+			return dbgen.Note{}, idErr
+		}
+		return q.GetNote(ctx, id)
+[[- else]]
+		return q.CreateNote(ctx, title)
+[[- end]]
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &CreateNoteOutput{
+		Status: http.StatusCreated,
+		Body:   toNote(created),
+	}, nil
+[[- else]]
+	_ = ctx
+	h.mu.Lock()
+	note := Note{
+		ID:        h.nextID,
+		Title:     title,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	h.nextID++
+	h.items = append(h.items, note)
+	h.mu.Unlock()
+
+	return &CreateNoteOutput{
+		Status: http.StatusCreated,
+		Body:   note,
+	}, nil
+[[- end]]
+}
+
+func (h *notesHandler) deleteNote(ctx context.Context, in *DeleteNoteInput) (*httpx.Empty, error) {
+[[- if .HasDB]]
+	affected, err := h.deps.Queries.DeleteNote(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if affected == 0 {
+		return nil, httpx.NotFound("note not found")
+	}
+	return &httpx.Empty{}, nil
+[[- else]]
+	_ = ctx
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	before := len(h.items)
+	h.items = slices.DeleteFunc(h.items, func(n Note) bool { return n.ID == in.ID })
+	if len(h.items) == before {
+		return nil, httpx.NotFound("note not found")
+	}
+	return &httpx.Empty{}, nil
+[[- end]]
+}
+[[- if .HasDB]]
+
+func toNote(row dbgen.Note) Note {
+	return Note{
+		ID:        row.ID,
+		Title:     row.Title,
+		CreatedAt: row.CreatedAt,
+	}
+}
+[[- end]]
