@@ -63,20 +63,21 @@ type paramBinder struct {
 }
 
 type inputPlan[In any] struct {
-	inputType        reflect.Type
-	params           []ParamInfo
-	paramBinders     []paramBinder
-	needsQuery       bool
-	hasBody          bool
-	bodyIndex        []int
-	bodyType         reflect.Type
-	bodyOptional     bool
-	hasRawBody       bool
-	rawBodyIndex     []int
-	rawBodyRequired  bool
-	inputValidatable bool
-	bodyValidatable  bool
-	isEmpty          bool
+	inputType            reflect.Type
+	params               []ParamInfo
+	paramBinders         []paramBinder
+	needsQuery           bool
+	hasBody              bool
+	bodyIndex            []int
+	bodyType             reflect.Type
+	bodyOptional         bool
+	hasRawBody           bool
+	rawBodyIndex         []int
+	rawBodyRequired      bool
+	inputValidatable     bool
+	embeddedValidatables [][]int
+	bodyValidatable      bool
+	isEmpty              bool
 }
 
 func compileInputPlan[In any](method, fullPattern string) *inputPlan[In] {
@@ -98,6 +99,7 @@ func compileInputPlan[In any](method, fullPattern string) *inputPlan[In] {
 		!plan.hasBody &&
 		!plan.hasRawBody &&
 		!plan.inputValidatable &&
+		len(plan.embeddedValidatables) == 0 &&
 		!plan.bodyValidatable
 
 	return plan
@@ -112,11 +114,18 @@ func walkInputStruct[In any](
 ) {
 	for f := range t.Fields() {
 		if !f.IsExported() {
+			if f.Anonymous && f.Tag == "" && f.Type.Kind() == reflect.Struct && !implementsTextUnmarshaler(f.Type) {
+				idx := append(slices.Clone(indexPrefix), f.Index...)
+				walkInputStruct(f.Type, idx, errPrefix, wildcards, plan)
+			}
 			continue
 		}
 		idx := append(slices.Clone(indexPrefix), f.Index...)
 
 		if f.Anonymous && f.Tag == "" && f.Type.Kind() == reflect.Struct && !implementsTextUnmarshaler(f.Type) {
+			if reflect.PointerTo(f.Type).Implements(validatableType) {
+				plan.embeddedValidatables = append(plan.embeddedValidatables, idx)
+			}
 			walkInputStruct(f.Type, idx, errPrefix, wildcards, plan)
 			continue
 		}
@@ -433,10 +442,19 @@ func (p *inputPlan[In]) bindAndValidate(
 		return nil, BadRequest("invalid request").WithErrors(fieldErrs...)
 	}
 
-	if p.inputValidatable || p.bodyValidatable {
+	if p.inputValidatable || len(p.embeddedValidatables) > 0 || p.bodyValidatable {
 		v := NewValidator()
 		if p.inputValidatable {
 			any(in).(Validatable).Validate(v)
+		} else {
+			for _, idx := range p.embeddedValidatables {
+				addr := inVal.FieldByIndex(idx).Addr()
+				if addr.CanInterface() {
+					if val, ok := reflect.TypeAssert[Validatable](addr); ok {
+						val.Validate(v)
+					}
+				}
+			}
 		}
 		if p.bodyValidatable {
 			bodyField := inVal.FieldByIndex(p.bodyIndex)

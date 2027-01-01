@@ -33,7 +33,11 @@ func TestGenerateMatrixCombinationsAndGuardrails(t *testing.T) {
 				"sqlc.yaml",
 				"internal/db/migrations/00001_create_notes.sql",
 				"cmd/tsgen/main.go",
+				"web/build/.keep",
 				"web/src/lib/api.gen.ts",
+				"web/src/lib/components/ui/index.ts",
+				"web/src/lib/components/ui/AppShell.svelte",
+				"web/src/lib/components/ui/Modal.svelte",
 				"web/src/routes/+page.svelte",
 			},
 			wantGoMod: "modernc.org/sqlite",
@@ -246,6 +250,53 @@ func TestGeneratedProjectCompilesPassesTestsAndMatchesTSGenByteForByte(t *testin
 		if out, buildErr := cmd.CombinedOutput(); buildErr != nil {
 			t.Fatalf("offline go build failed for %s stack: %v\n%s", dbEngine, buildErr, string(out))
 		}
+	}
+
+	// 4. Verify --minimal mode compiles, passes tests, and matches tsgen byte-for-byte!
+	minTarget := filepath.Join(t.TempDir(), "minimalapp")
+	if _, genErr := scaffold.Generate(t.Context(), scaffold.Options{
+		ProjectName: "minimalapp",
+		ModulePath:  "example.com/minimalapp",
+		Database:    scaffold.DatabaseNone,
+		Frontend:    scaffold.FrontendSvelte,
+		TargetDir:   minTarget,
+		Minimal:     true,
+		SkipInstall: true,
+	}); genErr != nil {
+		t.Fatalf("Generate(--minimal): %v", genErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(minTarget, "internal", "routes", "notes.go")); statErr == nil {
+		t.Fatal("expected internal/routes/notes.go to be omitted in --minimal mode")
+	}
+
+	minGoMod := filepath.Join(minTarget, "go.mod")
+	minOrigMod, err := os.ReadFile(minGoMod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(minGoMod, []byte(string(minOrigMod)+"\nreplace github.com/codedbyshoe/bridge => "+repoRoot+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	minAPIGen := filepath.Join(minTarget, "web", "src", "lib", "api.gen.ts")
+	minPreTS, err := os.ReadFile(minAPIGen)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}, {"run", "./cmd/tsgen"}} {
+		cmd := exec.CommandContext(t.Context(), "go", args...)
+		cmd.Dir = minTarget
+		if out, cmdErr := cmd.CombinedOutput(); cmdErr != nil {
+			t.Fatalf("go %v failed in --minimal project: %v\n%s", args, cmdErr, string(out))
+		}
+	}
+	minPostTS, err := os.ReadFile(minAPIGen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(minPreTS, minPostTS) {
+		t.Fatalf("--minimal api.gen.ts drifted from tsgen output:\n%s", string(minPostTS))
 	}
 }
 

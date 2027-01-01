@@ -3,10 +3,12 @@ package routes_test
 import (
 	"net/http"
 	"net/http/httptest"
+[[- if not .Minimal]]
 	"strings"
+[[- end]]
 	"testing"
 
-[[- if .IsSQLite]]
+[[- if and .IsSQLite (not .Minimal)]]
 	_ "modernc.org/sqlite"
 
 	"github.com/codedbyshoe/bridge/db"
@@ -28,6 +30,7 @@ func TestHealthAndValidationContracts(t *testing.T) {
 	if healthRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/health status = %d, want 200", healthRec.Code)
 	}
+[[- if not .Minimal]]
 
 	// 2. Invalid POST /api/v1/notes payload is rejected with 422 before hitting storage
 	badRec := httptest.NewRecorder()
@@ -37,8 +40,9 @@ func TestHealthAndValidationContracts(t *testing.T) {
 	if badRec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("POST /api/v1/notes invalid payload status = %d, want 422 (%s)", badRec.Code, badRec.Body.String())
 	}
+[[- end]]
 }
-[[- if or .IsSQLite (not .HasDB)]]
+[[- if and (not .Minimal) (or .IsSQLite (not .HasDB))]]
 
 func TestNotesLifecycle(t *testing.T) {
 	t.Parallel()

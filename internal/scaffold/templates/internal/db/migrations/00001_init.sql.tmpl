@@ -1,0 +1,10 @@
+-- migrate:up
+-- Add your initial application tables here, or create a new migration with:
+--   make migrate-new name=create_users
+CREATE TABLE IF NOT EXISTS app_metadata (
+    key VARCHAR(64) PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- migrate:down
+DROP TABLE IF EXISTS app_metadata;

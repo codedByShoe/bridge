@@ -21,6 +21,7 @@ func TestCLIExecuteFlagsAfterPositionalAndMigrateNew(t *testing.T) {
 			"--module", "github.com/example/cliapp",
 			"--database", "postgres",
 			"--frontend", "none",
+			"--minimal",
 			"--dir", dir,
 			"--skip-install",
 		},

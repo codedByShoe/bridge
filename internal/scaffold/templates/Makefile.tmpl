@@ -46,6 +46,7 @@ migrate-new: ## Create a new migration: make migrate-new name=create_orders
 build: ## Build a self-contained single production binary in bin/[[.ProjectName]]
 [[- if .HasFrontend]]
 	pnpm --dir web run build
+	@touch web/build/.keep
 [[- end]]
 	@mkdir -p $(BIN_DIR)
 	go build -trimpath -o $(BIN_DIR)/$(APP_NAME) ./cmd/server

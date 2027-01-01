@@ -220,3 +220,25 @@ func (h *Handler) createUser(ctx context.Context, in *CreateUserInput) (*CreateU
 ```
 
 If the callback returns a non-nil error—or panics—`db.Tx` rolls back the transaction automatically before returning the error (or re-raising the panic so `middleware.Recover` can log the stack trace and return a safe `500` `*httpx.Error`).
+
+## Driver-Agnostic Constraint & Not-Found Helpers
+
+Translating database errors into clean HTTP status codes (`404 Not Found` or `409 Conflict`) ordinarily forces HTTP handlers to import driver-specific error types (`*sqlite.Error`, `*pgconn.PgError`, `*mysql.MySQLError`) or match brittle strings by hand.
+
+`bridge/db` provides three zero-dependency classification helpers that inspect structured error codes across **SQLite**, **PostgreSQL**, and **MySQL**:
+
+| Helper | Matches | Typical `httpx` Mapping |
+| :--- | :--- | :--- |
+| `db.IsNotFound(err)` | `sql.ErrNoRows` (including wrapped errors) | `httpx.NotFound("item not found")` |
+| `db.IsUniqueViolation(err)` | SQLite `2067`/`1555`, PostgreSQL `23505`, MySQL `1062` | `httpx.Conflict("email is already registered")` |
+| `db.IsForeignKeyViolation(err)` | SQLite `787`, PostgreSQL `23503`, MySQL `1451`/`1452` | `httpx.Conflict("referenced record does not exist")` |
+
+```go title="Clean Error Mapping Without Driver Imports"
+item, err := h.queries.CreateProduct(ctx, params)
+if err != nil {
+	if db.IsUniqueViolation(err) {
+		return nil, httpx.Conflict("a product with this SKU already exists")
+	}
+	return nil, httpx.InternalError(err)
+}
+```
