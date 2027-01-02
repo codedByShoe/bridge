@@ -13,7 +13,8 @@ type Validatable interface {
 
 // Validator collects field-level validation errors during request validation.
 type Validator struct {
-	errors []FieldError
+	errors              []FieldError
+	paginationValidated bool
 }
 
 // NewValidator creates an empty Validator.

@@ -228,3 +228,80 @@ func TestValidatorDeduplicationAndMultipleEmbeddedMixins(t *testing.T) {
 		t.Fatalf("expected 2 errors from both embedded mixins, got %d: %+v", len(mixErr.Errors), mixErr.Errors)
 	}
 }
+
+func TestEmbeddedPaginationRunsWithOuterValidateAndHonorsValidateMax(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Get("/omitted", func(ctx context.Context, in *omittedPaginationCallInput) (*httpx.Empty, error) {
+		return &httpx.Empty{}, nil
+	})
+	r.Get("/strict", func(ctx context.Context, in *stricterMaxPaginationInput) (*httpx.Empty, error) {
+		return &httpx.Empty{}, nil
+	})
+	r.Get("/higher", func(ctx context.Context, in *higherMaxPaginationInput) (*httpx.Empty, error) {
+		return &httpx.Empty{}, nil
+	})
+
+	// 1. Outer Validate forgot in.Pagination.Validate(v): both status and pagination errors are caught.
+	recOmitted := httptest.NewRecorder()
+	r.ServeHTTP(recOmitted, httptest.NewRequest(http.MethodGet, "/omitted?page=0&per_page=999&status=bad", nil))
+	if recOmitted.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", recOmitted.Code)
+	}
+	var omitErr httpx.Error
+	if err := json.Unmarshal(recOmitted.Body.Bytes(), &omitErr); err != nil {
+		t.Fatal(err)
+	}
+	if len(omitErr.Errors) != 3 {
+		t.Fatalf("expected 3 errors (status + page + per_page), got %d: %+v", len(omitErr.Errors), omitErr.Errors)
+	}
+
+	// 2. Stricter ValidateMax(v, 100) with per_page=600 emits only 1 query.per_page error ("between 1 and 100").
+	recStrict := httptest.NewRecorder()
+	r.ServeHTTP(recStrict, httptest.NewRequest(http.MethodGet, "/strict?per_page=600", nil))
+	if recStrict.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d, want 422", recStrict.Code)
+	}
+	var strictErr httpx.Error
+	if err := json.Unmarshal(recStrict.Body.Bytes(), &strictErr); err != nil {
+		t.Fatal(err)
+	}
+	if len(strictErr.Errors) != 1 || !strings.Contains(strictErr.Errors[0].Message, "100") {
+		t.Fatalf("expected single max-100 error, got %+v", strictErr.Errors)
+	}
+
+	// 3. Higher ValidateMax(v, 1000) allows per_page=800 without default 500 fallback rejecting it.
+	recHigher := httptest.NewRecorder()
+	r.ServeHTTP(recHigher, httptest.NewRequest(http.MethodGet, "/higher?per_page=800", nil))
+	if recHigher.Code != http.StatusNoContent {
+		t.Fatalf("got %d for per_page=800 with max 1000, want 204: %s", recHigher.Code, recHigher.Body.String())
+	}
+}
+
+type omittedPaginationCallInput struct {
+	httpx.Pagination
+	Status string `query:"status" default:"open"`
+}
+
+func (in *omittedPaginationCallInput) Validate(v *httpx.Validator) {
+	// Intentionally omits in.Pagination.Validate(v); httpx must still enforce
+	// embedded Pagination bounds automatically.
+	v.Check(in.Status == "open" || in.Status == "closed", "query.status", "must be open or closed")
+}
+
+type stricterMaxPaginationInput struct {
+	httpx.Pagination
+}
+
+func (in *stricterMaxPaginationInput) Validate(v *httpx.Validator) {
+	in.Pagination.ValidateMax(v, 100)
+}
+
+type higherMaxPaginationInput struct {
+	httpx.Pagination
+}
+
+func (in *higherMaxPaginationInput) Validate(v *httpx.Validator) {
+	in.Pagination.ValidateMax(v, 1000)
+}

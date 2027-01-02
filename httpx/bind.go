@@ -446,13 +446,12 @@ func (p *inputPlan[In]) bindAndValidate(
 		v := NewValidator()
 		if p.inputValidatable {
 			any(in).(Validatable).Validate(v)
-		} else {
-			for _, idx := range p.embeddedValidatables {
-				addr := inVal.FieldByIndex(idx).Addr()
-				if addr.CanInterface() {
-					if val, ok := reflect.TypeAssert[Validatable](addr); ok {
-						val.Validate(v)
-					}
+		}
+		for _, idx := range p.embeddedValidatables {
+			addr := inVal.FieldByIndex(idx).Addr()
+			if addr.CanInterface() {
+				if val, ok := reflect.TypeAssert[Validatable](addr); ok {
+					val.Validate(v)
 				}
 			}
 		}

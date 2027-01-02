@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ const (
 
 // DefaultBridgeVersion is written into generated go.mod files when
 // Options.BridgeVersion is unset and build info does not carry a tagged module version.
-const DefaultBridgeVersion = "v0.2.0"
+const DefaultBridgeVersion = "v0.3.0"
 
 // Options configures [Generate] for creating a new bridge application.
 type Options struct {
@@ -333,31 +334,43 @@ func selectTemplateSpecs(opts Options) []templateSpec {
 			templateSpec{tmplPath: "templates/web/package.json.tmpl", outPath: "web/package.json"},
 			templateSpec{tmplPath: "templates/web/tsconfig.json.tmpl", outPath: "web/tsconfig.json", literal: true},
 			templateSpec{tmplPath: "templates/web/vite.config.ts.tmpl", outPath: "web/vite.config.ts", literal: true},
+			templateSpec{tmplPath: "templates/web/components.json.tmpl", outPath: "web/components.json", literal: true},
 			templateSpec{tmplPath: "templates/web/src/app.html.tmpl", outPath: "web/src/app.html"},
 			templateSpec{tmplPath: "templates/web/src/app.css.tmpl", outPath: "web/src/app.css", literal: true},
+			templateSpec{tmplPath: "templates/web/src/lib/utils.ts.tmpl", outPath: "web/src/lib/utils.ts", literal: true},
 			templateSpec{tmplPath: "templates/web/src/lib/api.gen.ts.tmpl", outPath: "web/src/lib/api.gen.ts"},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/index.ts.tmpl", outPath: "web/src/lib/components/ui/index.ts", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/AppShell.svelte.tmpl", outPath: "web/src/lib/components/ui/AppShell.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Badge.svelte.tmpl", outPath: "web/src/lib/components/ui/Badge.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Button.svelte.tmpl", outPath: "web/src/lib/components/ui/Button.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Card.svelte.tmpl", outPath: "web/src/lib/components/ui/Card.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/DataTable.svelte.tmpl", outPath: "web/src/lib/components/ui/DataTable.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Drawer.svelte.tmpl", outPath: "web/src/lib/components/ui/Drawer.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/EmptyState.svelte.tmpl", outPath: "web/src/lib/components/ui/EmptyState.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Field.svelte.tmpl", outPath: "web/src/lib/components/ui/Field.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Input.svelte.tmpl", outPath: "web/src/lib/components/ui/Input.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Modal.svelte.tmpl", outPath: "web/src/lib/components/ui/Modal.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/PageHeader.svelte.tmpl", outPath: "web/src/lib/components/ui/PageHeader.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Pagination.svelte.tmpl", outPath: "web/src/lib/components/ui/Pagination.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Select.svelte.tmpl", outPath: "web/src/lib/components/ui/Select.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/StatCard.svelte.tmpl", outPath: "web/src/lib/components/ui/StatCard.svelte", literal: true},
-			templateSpec{tmplPath: "templates/web/src/lib/components/ui/Textarea.svelte.tmpl", outPath: "web/src/lib/components/ui/Textarea.svelte", literal: true},
 			templateSpec{tmplPath: "templates/web/src/routes/+layout.ts.tmpl", outPath: "web/src/routes/+layout.ts", literal: true},
 			templateSpec{tmplPath: "templates/web/src/routes/+layout.svelte.tmpl", outPath: "web/src/routes/+layout.svelte"},
 			templateSpec{tmplPath: "templates/web/src/routes/+page.svelte.tmpl", outPath: "web/src/routes/+page.svelte"},
 		)
+		specs = append(specs, collectLiteralTemplateTree("templates/web/src/lib/components/ui", "web/src/lib/components/ui")...)
+		specs = append(specs, collectLiteralTemplateTree("templates/_agents/skills/shadcn-svelte", ".agents/skills/shadcn-svelte")...)
 	}
 
+	return specs
+}
+
+func collectLiteralTemplateTree(embedRoot, outRoot string) []templateSpec {
+	var specs []templateSpec
+	err := fs.WalkDir(templatesFS, embedRoot, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".tmpl") {
+			return nil
+		}
+		rel := strings.TrimPrefix(p, embedRoot+"/")
+		rel = strings.TrimSuffix(rel, ".tmpl")
+		specs = append(specs, templateSpec{
+			tmplPath: p,
+			outPath:  outRoot + "/" + rel,
+			literal:  true,
+		})
+		return nil
+	})
+	if err != nil {
+		panic(fmt.Sprintf("scaffold: walk embedded templates %q: %v", embedRoot, err))
+	}
 	return specs
 }
 

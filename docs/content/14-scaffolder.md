@@ -62,6 +62,8 @@ Every scaffolded application is structured around clear package boundaries and c
 
 ```text title="Directory Layout (sqlite + svelte)"
 myapp/
+├── .agents/
+│   └── skills/shadcn-svelte/        # Official vendored shadcn-svelte AI agent skill & rules
 ├── AGENTS.md                        # Stack-specific AI coding agent playbook
 ├── Makefile                         # Unified command hub (dev, generate, migrate-*, build, test)
 ├── .env.example                     # Documented environment variables
@@ -82,25 +84,30 @@ myapp/
 │       ├── notes.go                 # Starter resource handlers + validation + WithTxResult
 │       └── routes_test.go           # Ready-to-run httptest suite
 └── web/
+    ├── components.json              # Official shadcn-svelte configuration (vega + zinc + lucide)
     ├── embed.go                     # //go:embed all:build (with tracked build/.keep)
     ├── vite.config.ts               # Tailwind v4 + adapter-static (200.html) + /api proxy
     └── src/
-        ├── app.css                  # @import 'tailwindcss' + neutral Zinc light/dark tokens
+        ├── app.css                  # Tailwind v4 + shadcn-svelte semantic OKLCH light/dark tokens
         ├── lib/
         │   ├── api.gen.ts           # Pre-generated TypeScript models, ApiError, & createApiClient
-        │   └── components/ui/       # 15 zero-dependency Svelte 5 UI primitives + Lucide icons
-        └── routes/+page.svelte      # Starter view built with AppShell, DataTable, Modal, & Field
+        │   ├── utils.ts             # cn() + shadcn-svelte Svelte 5 element ref helper types
+        │   └── components/ui/       # Official shadcn-svelte starter components (button, card, table, dialog, ...)
+        └── routes/
+            ├── +layout.svelte       # ModeWatcher dark/light theme provider & top shell
+            └── +page.svelte         # Starter view composed with shadcn-svelte Card, Table, & Dialog
 ```
 
-## Built-In Svelte 5 UI Primitive Kit (`web/src/lib/components/ui/`)
+## Official `shadcn-svelte` UI System & Vendored Agent Skill
 
-Just as `httpx` gives AI agents and human engineers one canonical way to structure Go handlers, every `--frontend svelte` project ships with **Tailwind CSS v4 (`@tailwindcss/vite`)**, **`@lucide/svelte`** icons, and 15 lightweight, zero-dependency Svelte 5 Runes UI primitives in `web/src/lib/components/ui/index.ts`:
+Every `--frontend svelte` project comes pre-configured with **[`shadcn-svelte`](https://shadcn-svelte.com)** (`vega` style, `zinc` OKLCH semantic tokens), **Tailwind CSS v4 (`@tailwindcss/vite`)**, **`mode-watcher`** dark/light theme support, and **`@lucide/svelte`** icons:
 
-- **Layout & Navigation**: `AppShell` (responsive desktop sidebar + mobile drawer + sticky header) and `PageHeader`.
-- **Data Display**: `Card`, `StatCard` (`tabular-nums` KPI tiles), `DataTable` (responsive bordered table container), `Badge`, `EmptyState`, and `Pagination` (which stays accessible even when filtering or deleting empties the current page).
-- **Forms & Overlays**: `Button` (with `loading` spinner), `Field` (wired directly for `ApiError` `fieldErrors['body.field']`), `Input`, `Select`, `Textarea`, `Modal`, and `Drawer` (built on native `<dialog>` with proper inner-panel click isolation).
-
-Because agents compose directly from `#lib/components/ui/index.ts` and Tailwind utilities instead of inventing multi-hundred-line custom stylesheets from scratch, generated interfaces stay visually consistent across light and dark modes.
+- **Starter Components Out of the Box**: `button`, `card`, `badge`, `input`, `label`, `table`, and `dialog` are pre-installed in `web/src/lib/components/ui/` alongside `web/components.json` so offline builds and tests compile immediately.
+- **Full 50+ Component Registry On Demand**: Install any additional official `shadcn-svelte` components directly into `web/src/lib/components/ui/`:
+  ```bash title="Adding Components"
+  pnpm --dir web exec shadcn-svelte add select sheet textarea tabs field empty alert pagination -y -o
+  ```
+- **Vendored Official Agent Skill (`.agents/skills/shadcn-svelte/`)**: The official `huntabyte/shadcn-svelte` AI agent skill (`SKILL.md`, `cli.md`, `customization.md`, and `rules/{composition,forms,icons,styling}.md`) is scaffolded directly into `.agents/skills/shadcn-svelte/` and referenced in `AGENTS.md`. AI coding agents automatically follow semantic CSS variable tokens (`bg-background`, `bg-card`, `text-muted-foreground`, `hover:bg-muted/50`) and multi-part `Bits UI` accessibility rules without inventing bespoke stylesheets or manual dark-mode hover overrides.
 
 ## Unified `Makefile` Workflow
 
