@@ -90,9 +90,9 @@ When `Body` is an optional pointer (`Body *PasswordChangeBody`), `httpx` automat
 
 ## Composing Embedded Validators
 
-When an input struct embeds one or more exported `Validatable` mixins (such as `httpx.Pagination` and a shared `FilterMixin`) and does **not** define its own `Validate` method, `httpx` automatically runs each embedded mixin's `Validate(v)`—even when Go cancels out promoted methods across multiple embedded structs!
+When an input struct embeds one or more exported `Validatable` mixins (such as `httpx.Pagination` and a shared `FilterMixin`), `httpx` automatically runs each embedded mixin's `Validate(v)`—both when the outer struct has no `Validate` method (even across multiple embedded structs where Go cancels out promoted selectors) *and* when the outer struct defines its own `Validate` method for endpoint-specific filters!
 
-If your outer struct *does* define its own `Validate` method, call the embedded validator explicitly (or customize pagination bounds with `ValidateMax`):
+To customize pagination's upper bound on a specific route, call `in.Pagination.ValidateMax(v, customMax)` inside your outer `Validate` method (`Pagination.Validate` automatically skips the default `500` bound check once `ValidateMax` has run):
 
 ```go title="Composing Pagination with Custom Checks"
 type ListAuditLogsInput struct {

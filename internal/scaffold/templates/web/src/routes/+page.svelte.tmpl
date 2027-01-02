@@ -1,9 +1,10 @@
 [[- if .Minimal -]]
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Activity } from '@lucide/svelte';
-	import { createApiClient } from '#lib/api.gen.ts';
-	import { Badge, Card, PageHeader, StatCard } from '#lib/components/ui/index.ts';
+	import ActivityIcon from '@lucide/svelte/icons/activity';
+	import { createApiClient } from '$lib/api.gen.js';
+	import { Badge } from '$lib/components/ui/badge/index.js';
+	import * as Card from '$lib/components/ui/card/index.js';
 
 	const api = createApiClient();
 	let status = $state('checking...');
@@ -18,49 +19,68 @@
 	});
 </script>
 
-<PageHeader
-	title="Overview"
-	description="Your single-binary Go + Svelte 5 workspace is ready."
->
-	{#snippet actions()}
-		<Badge variant={status === 'ok' ? 'success' : 'warning'} dot>
+<div class="flex flex-col gap-6">
+	<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+		<div>
+			<h1 class="text-2xl font-semibold tracking-tight">Overview</h1>
+			<p class="text-muted-foreground text-sm">
+				Your single-binary Go + Svelte 5 + shadcn-svelte workspace is ready.
+			</p>
+		</div>
+		<Badge variant={status === 'ok' ? 'default' : 'secondary'}>
 			API: {status}
 		</Badge>
-	{/snippet}
-</PageHeader>
+	</div>
 
-<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-	<StatCard label="API Status" value={status.toUpperCase()} icon={Activity} tone={status === 'ok' ? 'success' : 'default'} />
+	<div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+		<Card.Root>
+			<Card.Header class="flex flex-row items-center justify-between pb-2">
+				<Card.Description>API Status</Card.Description>
+				<ActivityIcon class="text-muted-foreground size-4" />
+			</Card.Header>
+			<Card.Content>
+				<p class="text-2xl font-semibold tracking-tight tabular-nums">{status.toUpperCase()}</p>
+			</Card.Content>
+		</Card.Root>
+	</div>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>Next Steps</Card.Title>
+			<Card.Description>Add routes in internal/routes and run make generate.</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<p class="text-muted-foreground text-sm">
+				Install additional official UI components anytime with
+				<code class="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">pnpm --dir web exec shadcn-svelte add select sheet tabs -y -o</code>
+				and consume typed backend methods from
+				<code class="bg-muted rounded px-1.5 py-0.5 font-mono text-xs">$lib/api.gen.js</code>.
+			</p>
+		</Card.Content>
+	</Card.Root>
 </div>
-
-<Card title="Next Steps" description="Add routes in internal/routes and run make generate." class="mt-6">
-	<p class="text-sm text-zinc-600 dark:text-zinc-400">
-		Compose new screens using the primitives in <code class="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">#lib/components/ui/index.ts</code>, Tailwind CSS v4 utilities, and typed client methods from <code class="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">#lib/api.gen.ts</code>.
-	</p>
-</Card>
 [[- else -]]
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Activity, FileText, Plus, Trash2 } from '@lucide/svelte';
-	import { createApiClient, ApiError, type Note } from '#lib/api.gen.ts';
-	import {
-		Badge,
-		Button,
-		DataTable,
-		EmptyState,
-		Field,
-		Input,
-		Modal,
-		PageHeader,
-		StatCard
-	} from '#lib/components/ui/index.ts';
+	import ActivityIcon from '@lucide/svelte/icons/activity';
+	import FileTextIcon from '@lucide/svelte/icons/file-text';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { createApiClient, ApiError, type Note } from '$lib/api.gen.js';
+	import { Badge } from '$lib/components/ui/badge/index.js';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import * as Card from '$lib/components/ui/card/index.js';
+	import * as Dialog from '$lib/components/ui/dialog/index.js';
+	import { Input } from '$lib/components/ui/input/index.js';
+	import { Label } from '$lib/components/ui/label/index.js';
+	import * as Table from '$lib/components/ui/table/index.js';
 
 	const api = createApiClient();
 
 	let notes = $state<Note[]>([]);
 	let health = $state('ok');
 	let loading = $state(true);
-	let modalOpen = $state(false);
+	let dialogOpen = $state(false);
 	let saving = $state(false);
 	let title = $state('');
 	let fieldErrors = $state<Record<string, string>>({});
@@ -78,11 +98,11 @@
 		}
 	});
 
-	function openCreateModal() {
+	function openCreateDialog() {
 		title = '';
 		fieldErrors = {};
 		bannerError = '';
-		modalOpen = true;
+		dialogOpen = true;
 	}
 
 	async function handleCreate(e: SubmitEvent) {
@@ -95,7 +115,7 @@
 			const created = await api.createNote({ title });
 			notes = [created, ...notes];
 			title = '';
-			modalOpen = false;
+			dialogOpen = false;
 		} catch (err) {
 			if (err instanceof ApiError) {
 				for (const fe of err.errors) {
@@ -123,108 +143,151 @@
 	}
 </script>
 
-<PageHeader
-	title="Notes"
-	description="Starter resource wired end-to-end with httpx, sqlc, tsgen, and Svelte 5 UI primitives."
->
-	{#snippet actions()}
-		<Button onclick={openCreateModal}>
-			<Plus class="h-4 w-4" />
+<div class="flex flex-col gap-6">
+	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+		<div>
+			<h1 class="text-2xl font-semibold tracking-tight">Notes</h1>
+			<p class="text-muted-foreground text-sm">
+				Starter resource wired end-to-end with httpx, sqlc, tsgen, and shadcn-svelte.
+			</p>
+		</div>
+		<Button onclick={openCreateDialog}>
+			<PlusIcon data-icon="inline-start" />
 			New Note
 		</Button>
-	{/snippet}
-</PageHeader>
+	</div>
 
-<div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-	<StatCard label="Total Notes" value={notes.length} icon={FileText} />
-	<StatCard
-		label="API Health"
-		value={health.toUpperCase()}
-		icon={Activity}
-		tone={health === 'ok' ? 'success' : 'warning'}
-	/>
+	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+		<Card.Root>
+			<Card.Header class="flex flex-row items-center justify-between pb-2">
+				<Card.Description>Total Notes</Card.Description>
+				<FileTextIcon class="text-muted-foreground size-4" />
+			</Card.Header>
+			<Card.Content>
+				<p class="text-2xl font-semibold tracking-tight tabular-nums">{notes.length}</p>
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header class="flex flex-row items-center justify-between pb-2">
+				<Card.Description>API Health</Card.Description>
+				<ActivityIcon class="text-muted-foreground size-4" />
+			</Card.Header>
+			<Card.Content>
+				<p class="text-2xl font-semibold tracking-tight tabular-nums">{health.toUpperCase()}</p>
+			</Card.Content>
+		</Card.Root>
+	</div>
+
+	{#if bannerError && !dialogOpen}
+		<div
+			class="border-destructive/40 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm"
+			role="alert"
+		>
+			{bannerError}
+		</div>
+	{/if}
+
+	{#if loading}
+		<Card.Root>
+			<Card.Content class="text-muted-foreground py-10 text-center text-sm">
+				Loading notes...
+			</Card.Content>
+		</Card.Root>
+	{:else if notes.length === 0}
+		<Card.Root>
+			<Card.Content class="flex flex-col items-center justify-center gap-3 py-12 text-center">
+				<FileTextIcon class="text-muted-foreground size-8" />
+				<div class="flex flex-col gap-1">
+					<p class="text-sm font-medium">No notes yet</p>
+					<p class="text-muted-foreground max-w-sm text-xs">
+						Create your first note to verify the end-to-end Go API and Svelte 5 workflow.
+					</p>
+				</div>
+				<Button variant="outline" size="sm" onclick={openCreateDialog}>
+					<PlusIcon data-icon="inline-start" />
+					Create Note
+				</Button>
+			</Card.Content>
+		</Card.Root>
+	{:else}
+		<Card.Root class="py-0">
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head class="w-20 pl-6">ID</Table.Head>
+						<Table.Head>Title</Table.Head>
+						<Table.Head class="w-48">Created</Table.Head>
+						<Table.Head class="w-24 pr-6 text-right">Actions</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each notes as note (note.id)}
+						<Table.Row>
+							<Table.Cell class="text-muted-foreground pl-6 font-mono text-xs tabular-nums">
+								#{note.id}
+							</Table.Cell>
+							<Table.Cell class="font-medium">{note.title}</Table.Cell>
+							<Table.Cell class="tabular-nums">
+								<Badge variant="secondary">{note.created_at}</Badge>
+							</Table.Cell>
+							<Table.Cell class="pr-6 text-right">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label="Delete note"
+									onclick={() => handleDelete(note.id)}
+								>
+									<Trash2Icon class="text-muted-foreground" />
+								</Button>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</Card.Root>
+	{/if}
 </div>
 
-{#if bannerError && !modalOpen}
-	<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300" role="alert">
-		{bannerError}
-	</div>
-{/if}
+<Dialog.Root bind:open={dialogOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>New Note</Dialog.Title>
+			<Dialog.Description>Add a note through the typed httpx endpoint.</Dialog.Description>
+		</Dialog.Header>
 
-{#if loading}
-	<div class="rounded-xl border border-zinc-200/80 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800/80 dark:bg-zinc-900 dark:text-zinc-400">
-		Loading notes...
-	</div>
-{:else if notes.length === 0}
-	<EmptyState
-		title="No notes yet"
-		description="Create your first note to verify the end-to-end Go API and Svelte 5 workflow."
-		icon={FileText}
-	>
-		{#snippet action()}
-			<Button onclick={openCreateModal}>
-				<Plus class="h-4 w-4" />
-				Create Note
-			</Button>
-		{/snippet}
-	</EmptyState>
-{:else}
-	<DataTable>
-		<thead>
-			<tr>
-				<th class="w-20">ID</th>
-				<th>Title</th>
-				<th class="w-48">Created</th>
-				<th class="w-24 text-right">Actions</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each notes as note (note.id)}
-				<tr>
-					<td class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-						#{note.id}
-					</td>
-					<td class="font-medium text-zinc-900 dark:text-zinc-100">{note.title}</td>
-					<td class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-						<Badge variant="neutral">{note.created_at}</Badge>
-					</td>
-					<td class="text-right">
-						<Button
-							variant="ghost"
-							size="sm"
-							aria-label="Delete note"
-							onclick={() => handleDelete(note.id)}
-						>
-							<Trash2 class="h-4 w-4 text-zinc-400 hover:text-red-500" />
-						</Button>
-					</td>
-				</tr>
-			{/each}
-		</tbody>
-	</DataTable>
-{/if}
+		<form id="create-note-form" class="flex flex-col gap-4" onsubmit={handleCreate}>
+			{#if bannerError}
+				<div
+					class="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-xs"
+					role="alert"
+				>
+					{bannerError}
+				</div>
+			{/if}
 
-<Modal bind:open={modalOpen} title="New Note" description="Add a note through the typed httpx endpoint.">
-	<form id="create-note-form" class="space-y-4" onsubmit={handleCreate}>
-		{#if bannerError}
-			<div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300" role="alert">
-				{bannerError}
+			<div class="flex flex-col gap-2">
+				<Label for="note-title">Title</Label>
+				<Input
+					id="note-title"
+					placeholder="Ship single-binary release..."
+					bind:value={title}
+					aria-invalid={Boolean(fieldErrors['body.title']) || undefined}
+				/>
+				{#if fieldErrors['body.title']}
+					<p class="text-destructive text-xs font-medium" role="alert">
+						{fieldErrors['body.title']}
+					</p>
+				{/if}
 			</div>
-		{/if}
+		</form>
 
-		<Field label="Title" forId="note-title" required error={fieldErrors['body.title']}>
-			<Input
-				id="note-title"
-				placeholder="Ship single-binary release..."
-				bind:value={title}
-				invalid={Boolean(fieldErrors['body.title'])}
-			/>
-		</Field>
-	</form>
-
-	{#snippet footer()}
-		<Button variant="outline" onclick={() => (modalOpen = false)}>Cancel</Button>
-		<Button type="submit" form="create-note-form" loading={saving}>Create Note</Button>
-	{/snippet}
-</Modal>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={() => (dialogOpen = false)}>Cancel</Button>
+			<Button type="submit" form="create-note-form" disabled={saving}>
+				{saving ? 'Saving...' : 'Create Note'}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
 [[- end -]]

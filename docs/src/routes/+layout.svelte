@@ -113,7 +113,7 @@
 				<span class="brand-mark" aria-hidden="true">{@html logoSvg}</span>
 				<span>bridge</span>
 			</a>
-			<span class="version-pill">v0.1</span>
+			<span class="version-pill">v0.3</span>
 		</div>
 
 		<div class="header-actions">

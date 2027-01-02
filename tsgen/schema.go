@@ -211,7 +211,10 @@ func (b *schemaBuilder) hasCustomMapping(t reflect.Type) bool {
 	if _, ok := b.customMap[t]; ok {
 		return true
 	}
-	return t.Implements(tsTypeInterface) || reflect.PointerTo(t).Implements(tsTypeInterface)
+	if t.Kind() == reflect.Pointer {
+		return false
+	}
+	return reflect.PointerTo(t).Implements(tsTypeInterface)
 }
 
 func (b *schemaBuilder) resolveTopLevelBodyType(t reflect.Type, anonymousHint string) string {
@@ -314,16 +317,13 @@ func (b *schemaBuilder) applyCustomOrTSType(t reflect.Type) (string, bool) {
 	if custom, ok := b.customMap[t]; ok {
 		return custom, true
 	}
+	if t.Kind() == reflect.Pointer {
+		return "", false
+	}
 
 	var expr string
-	if t.Implements(tsTypeInterface) {
-		val, ok := reflect.TypeAssert[TSType](reflect.Zero(t))
-		if ok {
-			expr = strings.TrimSpace(val.TSType())
-		}
-	} else if reflect.PointerTo(t).Implements(tsTypeInterface) {
-		val, ok := reflect.TypeAssert[TSType](reflect.New(t))
-		if ok {
+	if reflect.PointerTo(t).Implements(tsTypeInterface) {
+		if val, ok := reflect.TypeAssert[TSType](reflect.New(t)); ok {
 			expr = strings.TrimSpace(val.TSType())
 		}
 	}

@@ -33,10 +33,10 @@ Always run build, codegen, migration, and verification workflows through `make` 
 
 - **Single Router Factory**: Register all routes inside `internal/routes` (`routes.New(deps)`) returning `*httpx.Router`[[if .HasFrontend]] so both `cmd/server` and `cmd/tsgen` share the exact same route definitions[[end]].
 - **Typed Handler Signature**: Every API endpoint—including CSV/text/binary exports via `header:"Content-Type"` and `Body string` / `Body []byte`—uses `func(ctx context.Context, in *Input) (*Output, error)` with explicit `httpx.WithOperationID("...")`.
-- **Pagination**: Embed `httpx.Pagination` in list inputs and use `in.Limit64()`, `in.Offset64()`, and `in.TotalPages(total)`. Default max `per_page` is `500`; call `in.Pagination.ValidateMax(v, customMax)` when a route needs a different bound.
-- **Plain-Go Validation**: Implement `func (in *CreateInput) Validate(v *httpx.Validator)` using `v.Check(cond, "body.field", "message")`. Note that `httpx` automatically invokes `Validate` on both `Input` and `Input.Body` (and deduplicates identical `(location, message)` pairs). Never add third-party struct-tag validator libraries.
+- **Pagination**: Embed `httpx.Pagination` in list inputs and use `in.Limit64()`, `in.Offset64()`, and `in.TotalPages(total)`. Embedded `httpx.Pagination` bounds (default max `per_page = 500`) run automatically even when `Input` also defines its own `Validate(v *httpx.Validator)`; call `in.Pagination.ValidateMax(v, customMax)` when a route needs a different bound.
+- **Plain-Go Validation**: Implement `func (in *CreateInput) Validate(v *httpx.Validator)` using `v.Check(cond, "body.field", "message")`. Note that `httpx` automatically invokes `Validate` on `Input`, embedded `Validatable` mixins, and `Input.Body` (and deduplicates identical `(location, message)` pairs). Never add third-party struct-tag validator libraries.
 [[- if .HasFrontend]]
-- **TypeScript String-Union Enums (`tsgen.TSType`)**: Whenever a Go string type represents a fixed set of values (status, role, filter mode), define a named type and implement `TSType() string` so `tsgen` emits a strict TypeScript union instead of plain `string`:
+- **TypeScript String-Union Enums (`tsgen.TSType`)**: Whenever a Go string type represents a fixed set of values (status, role, filter mode), define a named type and implement `TSType() string` (works on both value fields `ItemStatus` and optional pointer fields `*ItemStatus`) so `tsgen` emits a strict TypeScript union instead of plain `string`:
   ```go
   type ItemStatus string
   func (ItemStatus) TSType() string { return `"active" | "archived"` }
@@ -65,15 +65,16 @@ Always run build, codegen, migration, and verification workflows through `make` 
 
 ---
 
-## 5. Frontend & UI Design System (`web/` — Svelte 5 + Tailwind v4 + `@lucide/svelte` + `ui/*`)
+## 5. Frontend & UI System (`web/` — Svelte 5 + Tailwind v4 + `shadcn-svelte`)
 
-- **End-to-End Type Sync**: After adding or changing any `httpx` route or DTO struct, run `make generate` (`go run ./cmd/tsgen`) to regenerate `web/src/lib/api.gen.ts`. Call the backend exclusively through `createApiClient({ fetch })` from `#lib/api.gen.ts`. Never hand-edit `api.gen.ts` or write raw `fetch()` calls in components.
-- **Svelte 5 Runes Only**: Use `$state`, `$derived`, `$effect`, and `$props()`. Do not use Svelte 4 `export let`, `$:`, `<slot>`, `on:click`, or `class:foo={cond}` directives (use `class={['...', cond && '...']}`). Keep `web/` compatible with `@sveltejs/adapter-static` (no Node-runtime `+page.server.ts` form actions).
-- **UI Primitives & Styling Discipline (Mandatory)**:
-  1. **Compose with `#lib/components/ui/index.ts`**: Build every view from the pre-built primitives (`AppShell`, `PageHeader`, `Card`, `StatCard`, `DataTable`, `Button`, `Badge`, `Field`, `Input`, `Select`, `Textarea`, `Modal`, `Drawer`, `EmptyState`, `Pagination`) combined with Tailwind CSS v4 utility classes and `@lucide/svelte` icons (`class="h-4 w-4"`).
-  2. **No Bespoke CSS Frameworks or Novelty Fonts**: Do **not** write multi-hundred-line custom CSS theme stylesheets, custom `<dialog>` backdrop CSS, external Google Fonts links, or condensed/novelty display fonts (`DIN Condensed`, `Arial Narrow`, etc.). Rely on `app.css`'s neutral Zinc design tokens so light and dark modes stay crisp and consistent.
-  3. **Visual Hierarchy & Data Formatting**:
-     - Structure pages consistently: `AppShell` -> `PageHeader` (with primary CTA button) -> `StatCard` KPI grid (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4`) -> filter toolbar + `DataTable` (or `EmptyState` when empty) + `Pagination`.
-     - Apply `tabular-nums` to all quantities, counts, currency values, and dates, and `font-mono text-xs` to SKUs, codes, and IDs. Right-align numeric table columns (`text-right tabular-nums`).
-  4. **Forms & `ApiError` Wiring**: Place create/edit workflows inside `Modal` or `Drawer` and wire `ApiError.errors` directly into `<Field label="..." error={fieldErrors['body.field']}>` and `<Input invalid={Boolean(fieldErrors['body.field'])} />`, showing top-level 409/500 messages in a clear alert banner inside the form.
+- **Read the Official `shadcn-svelte` Skill First**: Before building or modifying UI in `web/`, read `.agents/skills/shadcn-svelte/SKILL.md` (and its linked rule files under `.agents/skills/shadcn-svelte/rules/`) alongside `web/components.json`.
+- **End-to-End Type Sync**: After adding or changing any `httpx` route or DTO struct, run `make generate` (`go run ./cmd/tsgen`) to regenerate `web/src/lib/api.gen.ts`. Call the backend exclusively through `createApiClient({ fetch })` from `$lib/api.gen.js`. Never hand-edit `api.gen.ts` or write raw `fetch()` calls in components.
+- **Svelte 5 Runes & Static Adapter**: Use `$state`, `$derived`, `$effect`, and `$props()`. Do not use Svelte 4 `export let`, `$:`, `<slot>`, or `on:click`. Keep `web/` compatible with `@sveltejs/adapter-static` (no Node-runtime `+page.server.ts` actions).
+- **Adding & Composing `shadcn-svelte` Components**:
+  1. **Starter & On-Demand Components**: `web/src/lib/components/ui/` comes pre-installed with `button`, `card`, `badge`, `input`, `label`, `table`, and `dialog`, plus `<ModeWatcher />` (`mode-watcher`) in `+layout.svelte`. Because `web/` is the SvelteKit subdirectory, add any additional official components (`select`, `sheet`, `textarea`, `tabs`, `dropdown-menu`, `field`, `empty`, `alert`, `pagination`, `separator`, `skeleton`, `spinner`, `sidebar`, `sonner`, etc.) non-interactively with `-y -o` (`-o` prevents interactive prompts when a component shares an already-installed transitive UI primitive such as `button`):
+     ```bash
+     pnpm --dir web exec shadcn-svelte add select sheet textarea tabs field empty alert pagination -y -o
+     ```
+  2. **Semantic Tokens & Zero Bespoke CSS**: Use `shadcn-svelte` semantic CSS variable utilities (`bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `hover:bg-muted/50`, `text-destructive`) rather than raw Tailwind palette overrides or manual `dark:` hover classes. Never author custom CSS frameworks or novelty display fonts.
+  3. **Data Formatting & Validation Wiring**: Apply `tabular-nums` to counts, currency values, and dates, `font-mono text-xs` to IDs/codes/domains, and right-align numeric table columns (`text-right tabular-nums`). Map `ApiError.errors` field locations (`body.field`) to `aria-invalid` / `data-invalid` on form controls and display 409/500 errors in an `Alert` or error callout.
 [[- end]]

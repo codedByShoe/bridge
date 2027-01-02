@@ -31,13 +31,21 @@ type Pagination struct {
 }
 
 // Validate enforces positive pagination bounds (1 <= page <= MaxPage,
-// 1 <= per_page <= DefaultMaxPerPage).
+// 1 <= per_page <= DefaultMaxPerPage). It is a no-op if [Pagination.ValidateMax]
+// has already validated pagination on v.
 func (p Pagination) Validate(v *Validator) {
+	if v != nil && v.paginationValidated {
+		return
+	}
 	p.ValidateMax(v, DefaultMaxPerPage)
 }
 
 // ValidateMax enforces pagination bounds using a custom upper bound for per_page.
 func (p Pagination) ValidateMax(v *Validator, maxPerPage int) {
+	if v == nil {
+		return
+	}
+	v.paginationValidated = true
 	if maxPerPage <= 0 {
 		maxPerPage = DefaultMaxPerPage
 	}

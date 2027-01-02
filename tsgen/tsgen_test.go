@@ -392,3 +392,51 @@ assert.equal(caught.errors[0].location, "body.email");
 		t.Fatalf("Node runtime verification failed: %v\n%s", runErr, string(out))
 	}
 }
+
+type TicketPriority string
+
+func (*TicketPriority) TSType() string {
+	return `"urgent" | "high" | "normal" | "low"`
+}
+
+func TestPointerToTSTypeValueAndPointerReceiversDoNotPanic(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Patch("/tickets/{id}", func(ctx context.Context, in *patchTicketInput) (*struct{ Body patchTicketPayload }, error) {
+		return nil, nil
+	}, httpx.WithOperationID("patchTicket"))
+
+	raw, err := tsgen.Generate(r)
+	if err != nil {
+		t.Fatalf("tsgen.Generate failed: %v", err)
+	}
+	code := string(raw)
+
+	for _, want := range []string{
+		`export type UserRole = "admin" | "member" | "viewer";`,
+		`export type TicketPriority = "urgent" | "high" | "normal" | "low";`,
+		`priority?: TicketPriority;`,
+		`role?: UserRole | null;`,
+		`priority?: TicketPriority | null;`,
+		`fallback_roles: (UserRole | null)[];`,
+		`role_priorities: Record<string, UserRole | null>;`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Fatalf("expected generated code to contain %q\n--- CODE ---\n%s", want, code)
+		}
+	}
+}
+
+type patchTicketPayload struct {
+	Role           *UserRole            `json:"role,omitzero"`
+	Priority       *TicketPriority      `json:"priority,omitzero"`
+	FallbackRoles  []*UserRole          `json:"fallback_roles"`
+	RolePriorities map[string]*UserRole `json:"role_priorities"`
+}
+
+type patchTicketInput struct {
+	ID       int64           `path:"id"`
+	Priority *TicketPriority `query:"priority"`
+	Body     patchTicketPayload
+}

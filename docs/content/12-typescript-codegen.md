@@ -90,7 +90,7 @@ func (Role) TSType() string {
 }
 ```
 
-`tsgen` emits `export type Role = "admin" | "member" | "viewer";` once and references `Role` across every request body, query filter, and response interface that uses it.
+`tsgen` emits `export type Role = "admin" | "member" | "viewer";` once and references `Role` across every request body, optional pointer field (`*Role` -> `Role | null`), slice (`[]*Role` -> `(Role | null)[]`), query filter (`*Role` -> `role?: Role`), and response interface that uses it (supporting both value-receiver `func (Role) TSType()` and pointer-receiver `func (*Role) TSType()` methods).
 
 For third-party types you don't own (such as a UUID struct from another package), pass `TypeMappings` in `tsgen.Config`:
 
