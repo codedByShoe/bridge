@@ -28,8 +28,19 @@
 //   - cookie:"name"   — bound from HTTP cookies (string, *string, *http.Cookie, TextUnmarshaler)
 //   - default:"val"   — fallback value when query, header, or cookie is omitted (checked at startup)
 //   - required:"true" — marks a query, header, or cookie parameter as mandatory
-//   - Body T          — JSON request body decoded via encoding/json/v2 (optional when *T)
+//   - Body T          — JSON request body decoded via encoding/json/v2 (optional when *T; use [Patch] for tri-state PATCH fields)
 //   - RawBody []byte  — raw bounded request body bytes (for webhook HMAC verification)
+//
+// For partial-update (PATCH) payloads that must distinguish omitted fields from
+// explicit JSON null and concrete values, use [Patch]:
+//
+//	type UpdateFlagBody struct {
+//		ExpiresAt httpx.Patch[string] `json:"expires_at,omitzero"`
+//	}
+//
+// For authentication and authorization middlewares that run before parameter
+// binding and validation while returning structured [*Error] responses, wrap a
+// [GuardFunc] with [Guard].
 //
 // All reflection work is precompiled once when routes are registered. Invalid
 // tags, type mismatches, or path tags that do not match route wildcards panic

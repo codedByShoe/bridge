@@ -178,19 +178,28 @@ func streamBuildLogs(ctx context.Context, in *StreamBuildInput) (*EventsOutput, 
 		CacheControl: "no-cache",
 		Stream: func(w http.ResponseWriter) error {
 			rc := http.NewResponseController(w)
-			for line := range events {
-				if _, err := fmt.Fprintf(w, "data: %s\n\n", line); err != nil {
-					return err
-				}
-				if err := rc.Flush(); err != nil {
-					return err
+			for {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-server.DrainDone(ctx):
+					return nil
+				case line, ok := <-events:
+					if !ok {
+						return nil
+					}
+					if _, err := fmt.Fprintf(w, "data: %s\n\n", line); err != nil {
+						return err
+					}
+					if err := rc.Flush(); err != nil {
+						return err
+					}
 				}
 			}
-			return nil
 		},
 	}, nil
 }
 ```
 
 > [!TIP]
-> `httpx`'s internal stream wrapper implements `Unwrap() http.ResponseWriter`, so Go's `http.NewResponseController(w)` seamlessly accesses `Flush()`, `SetWriteDeadline()`, and other underlying connection capabilities. If `Stream` returns an error *before* writing any bytes or headers, `httpx` cleanly converts it into an RFC 9457 error response; if bytes were already flushed, the error is logged via `slog`.
+> Before invoking `Stream`, `httpx` automatically clears the server's per-request `WriteTimeout` via `http.NewResponseController(w).SetWriteDeadline(time.Time{})` so long-lived SSE streams aren't severed after 30 seconds (you can still set per-frame deadlines inside `Stream` via `rc.SetWriteDeadline`). Pair `<-ctx.Done()` with `<-server.DrainDone(ctx)` so open streams exit immediately during graceful server shutdown. If `Stream` returns an error *before* writing any bytes or headers, `httpx` cleanly converts it into an RFC 9457 error response; if bytes were already flushed, the error is logged via `slog`.

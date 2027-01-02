@@ -138,6 +138,36 @@ type TriggerSyncInput struct {
 
 When the request body is empty, `in.Body` remains `nil`.
 
+### Tri-State `PATCH` Fields (`httpx.Patch[T]`)
+
+In Go, an ordinary pointer field (`ExpiresAt *string`) cannot distinguish between *"the client omitted `expires_at` (`{}` — leave column unchanged)"* and *"the client explicitly sent `{"expires_at": null}` (clear the column)"*—both decode to `nil`.
+
+Use `httpx.Patch[T]` for partial-update (`PATCH`) fields that need all three states without custom `UnmarshalJSON` boilerplate:
+
+```go title="Tri-State Partial Updates with httpx.Patch[T]"
+type UpdateFlagInput struct {
+	ID   int64 `path:"id"`
+	Body struct {
+		Description *string             `json:"description,omitzero"`
+		ExpiresAt   httpx.Patch[string] `json:"expires_at,omitzero"`
+	}
+}
+
+func (h *Handler) updateFlag(ctx context.Context, in *UpdateFlagInput) (*UpdateFlagOutput, error) {
+	existing, err := h.queries.GetFlag(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Merge in one line: omitted keeps existing.ExpiresAt, null returns nil, value returns &Value
+	nextExpiresAt := in.Body.ExpiresAt.Apply(existing.ExpiresAt)
+	// Or inspect explicitly via in.Body.ExpiresAt.Set, .Null, .HasValue(), and .Value
+	// ...
+}
+```
+
+`tsgen` natively recognizes `httpx.Patch[T]` and emits `expires_at?: string | null` in TypeScript without generating wrapper interfaces.
+
 ## Raw Webhook Bodies (`RawBody`)
 
 Webhook endpoints (such as Stripe or GitHub webhook receivers) require the exact, unmodified request bytes to verify HMAC signatures before parsing JSON. Declare `RawBody []byte` (optionally with `required:"true"`):
@@ -186,7 +216,7 @@ testInput := &ListUsersInput{Page: 2, PerPage: 50, Role: "admin"}
 
 ## Accessing Transport Metadata
 
-On the rare occasion a typed handler needs low-level transport metadata—such as `RemoteAddr`, TLS peer certificates, or the raw `URL`—retrieve the underlying `*http.Request` from `ctx`:
+Whenever a typed handler—or any router, group, or route middleware—needs low-level transport metadata such as `RemoteAddr`, cookies, TLS peer certificates, or the raw `URL`, retrieve the underlying `*http.Request` from `ctx`:
 
 ```go
 req := httpx.RequestFromContext(ctx)

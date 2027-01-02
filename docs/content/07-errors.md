@@ -133,6 +133,14 @@ Whenever a handler returns an unmapped non-`*httpx.Error` error (or an `*httpx.E
 2. When an unmapped error is converted via `InternalError(err)`, the JSON response sent to the client contains **only** `{"title":"Internal Server Error","status":500}`—guaranteeing database connection strings, SQL constraint names, and internal file paths never leak to external callers.
 3. Client errors (`400..499`) are **not** logged as server errors, keeping error logs focused on actionable server faults.
 
+## Writing Errors from Raw Middleware (`httpx.WriteError`)
+
+For authentication and RBAC middlewares, prefer `httpx.Guard(...)` so returned errors automatically flow through your router's `ErrorMapper` and `slog` logger. When writing a low-level `func(http.Handler) http.Handler` or raw `http.Handler` directly, call `httpx.WriteError(w, req, err)` to render any `*httpx.Error` (or mask unexpected errors as a safe `500`) in exact RFC 9457 `application/problem+json` format without duplicating JSON error serializers:
+
+```go
+httpx.WriteError(w, req, httpx.Unauthorized("invalid API key"))
+```
+
 ## Automatic `404` & `405` JSON Error Responses
 
 Standard `net/http.ServeMux` writes plain-text `"404 page not found\n"` and `"Method Not Allowed\n"` responses, forcing API clients and frontend `fetch` wrappers to special-case non-JSON error responses.

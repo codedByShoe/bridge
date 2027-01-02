@@ -50,7 +50,9 @@ export class ApiError extends Error {
 export interface ApiClientOptions {
 	fetch?: typeof globalThis.fetch;
 	baseUrl?: string;
-	headers?: HeadersInit;
+	headers?: HeadersInit | (() => HeadersInit | undefined);
+	csrfCookie?: string;
+	csrfHeader?: string;
 }
 `)
 
@@ -95,6 +97,27 @@ export interface ApiClientOptions {
 	buf.WriteString("\treturn qs ? `?${qs}` : \"\";\n")
 	buf.WriteString("}\n")
 
+	buf.WriteString(`
+function readBrowserCookie(name: string): string | undefined {
+	if (typeof document === "undefined" || typeof document.cookie !== "string" || !name) {
+		return undefined;
+	}
+	const prefix = ` + "`${name}=`" + `;
+	for (const part of document.cookie.split(";")) {
+		const trimmed = part.trim();
+		if (trimmed.startsWith(prefix)) {
+			const raw = trimmed.slice(prefix.length);
+			try {
+				return decodeURIComponent(raw);
+			} catch {
+				return raw;
+			}
+		}
+	}
+	return undefined;
+}
+`)
+
 	fmt.Fprintf(buf, "\nexport function %s(options: ApiClientOptions = {}) {\n", clientName)
 	buf.WriteString("\tconst fetchFn = options.fetch ?? globalThis.fetch;\n")
 	buf.WriteString("\tconst baseUrl = (options.baseUrl ?? \"\").replace(/\\/+$/, \"\");\n\n")
@@ -111,7 +134,8 @@ export interface ApiClientOptions {
 			init?: RequestInit;
 		} = {},
 	): Promise<Response> {
-		const headers = new Headers(options.headers);
+		const baseHeaders = typeof options.headers === "function" ? options.headers() : options.headers;
+		const headers = new Headers(baseHeaders);
 		if (opts.init?.headers) {
 			new Headers(opts.init.headers).forEach((v, k) => headers.set(k, v));
 		}
@@ -125,6 +149,15 @@ export interface ApiClientOptions {
 					}
 				} else {
 					headers.set(k, String(v));
+				}
+			}
+		}
+		if (options.csrfCookie && method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+			const csrfHeaderName = options.csrfHeader ?? "X-CSRF-Token";
+			if (!headers.has(csrfHeaderName)) {
+				const token = readBrowserCookie(options.csrfCookie);
+				if (token) {
+					headers.set(csrfHeaderName, token);
 				}
 			}
 		}

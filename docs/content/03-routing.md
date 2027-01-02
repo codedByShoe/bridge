@@ -150,6 +150,33 @@ admin.Post(
 )
 ```
 
+### Auth & Pre-Condition Guards (`httpx.Guard`)
+
+Standard `net/http` middleware has no return value, which ordinarily forces authentication and role-check middlewares to either write raw JSON errors by hand or move auth checks inside handler bodies (where they execute *after* `400`/`422` body decoding and validation).
+
+`httpx.Guard` adapts an error-returning `(context.Context, error)` function directly into a standard `httpx.Middleware` that runs **before** parameter binding and JSON decoding—while honoring your router's `WithErrorMapper`, `WithLogger` (for `5xx` faults), and RFC 9457 error formatting:
+
+```go title="Session & RBAC Guards"
+requireAuth := httpx.Guard(func(ctx context.Context, req *http.Request) (context.Context, error) {
+	user, err := authSvc.Authenticate(ctx, req)
+	if err != nil {
+		return nil, httpx.Unauthorized("sign in required")
+	}
+	return WithUser(ctx, user), nil
+})
+
+requireOperator := httpx.Guard(func(ctx context.Context, req *http.Request) (context.Context, error) {
+	if UserFromContext(ctx).Role != RoleOperator {
+		return nil, httpx.Forbidden("operator role required")
+	}
+	return ctx, nil
+})
+
+api := r.Group("/api/v1", requireAuth)
+api.Get("/flags", h.listFlags)
+api.Post("/flags", h.createFlag, httpx.WithMiddleware(requireOperator))
+```
+
 ### Per-Route Options
 
 In addition to `WithMiddleware`, individual routes can customize limits, status codes, and codegen operation IDs:

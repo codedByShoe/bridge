@@ -69,7 +69,7 @@ func RateLimit(cfg RateLimitConfig) func(http.Handler) http.Handler {
 			allowed, retryAfter := lim.allow(key, time.Now())
 			if !allowed {
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-				writeHTTPError(w, req, httpx.TooManyRequests("rate limit exceeded"))
+				httpx.WriteError(w, req, httpx.TooManyRequests("rate limit exceeded"))
 				return
 			}
 

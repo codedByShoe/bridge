@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -96,5 +97,28 @@ func TestErrorImmutableBuildersAreConcurrencySafe(t *testing.T) {
 
 	if sentinel.Cause != nil || sentinel.Type != "" || sentinel.Instance != "" || len(sentinel.Errors) != 0 {
 		t.Fatalf("sentinel error was mutated: %+v", sentinel)
+	}
+}
+
+func TestWriteErrorRendersStructuredAndUntypedErrorsSafely(t *testing.T) {
+	t.Parallel()
+
+	rec401 := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	httpx.WriteError(rec401, req, httpx.Unauthorized("expired session"))
+	if rec401.Code != http.StatusUnauthorized || rec401.Header().Get("Content-Type") != httpx.ErrorMediaType {
+		t.Fatalf("got status=%d ct=%q, want 401 %s", rec401.Code, rec401.Header().Get("Content-Type"), httpx.ErrorMediaType)
+	}
+
+	rec500 := httptest.NewRecorder()
+	httpx.WriteError(rec500, req, errors.New("internal driver secret"))
+	if rec500.Code != http.StatusInternalServerError || strings.Contains(rec500.Body.String(), "secret") {
+		t.Fatalf("expected safe 500 response, got code=%d body=%s", rec500.Code, rec500.Body.String())
+	}
+
+	recHead := httptest.NewRecorder()
+	httpx.WriteError(recHead, httptest.NewRequest(http.MethodHead, "/api/me", nil), httpx.NotFound("missing"))
+	if recHead.Code != http.StatusNotFound || recHead.Body.Len() != 0 {
+		t.Fatalf("expected HEAD WriteError to omit body, got code=%d len=%d", recHead.Code, recHead.Body.Len())
 	}
 }

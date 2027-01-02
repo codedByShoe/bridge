@@ -157,6 +157,169 @@ func TestServerNilListenerAndPanicContracts(t *testing.T) {
 	}()
 }
 
+func TestServerDrainDoneAndOnDrainUnblockLongLivedStreams(t *testing.T) {
+	t.Parallel()
+
+	// Outside Server.Serve, DrainDone returns nil so select blocks safely without panicking.
+	if server.DrainDone(nil) != nil || server.DrainDone(context.Background()) != nil {
+		t.Fatalf("expected DrainDone outside Server to return nil channel")
+	}
+
+	streamReady := make(chan struct{})
+	brokerClosed := make(chan struct{})
+	var onDrainCalled atomic.Bool
+	var onShutdownSawActiveBudget atomic.Bool
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, req *http.Request) {
+		ctrl := http.NewResponseController(w)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, ": connected\n\n")
+		_ = ctrl.Flush()
+		close(streamReady)
+
+		select {
+		case <-req.Context().Done():
+		case <-server.DrainDone(req.Context()):
+		case <-brokerClosed:
+		}
+	})
+
+	srv := server.New(mux, server.Config{
+		Logger:          slog.New(slog.DiscardHandler),
+		ShutdownTimeout: 3 * time.Second,
+		OnDrain: []func(){
+			func() {
+				onDrainCalled.Store(true)
+				close(brokerClosed)
+			},
+		},
+		OnShutdown: []func(context.Context) error{
+			func(ctx context.Context) error {
+				onShutdownSawActiveBudget.Store(ctx.Err() == nil)
+				return nil
+			},
+		},
+	})
+
+	ln := newPipeListener()
+	defer func() { _ = ln.Close() }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- srv.Serve(ctx, ln)
+	}()
+
+	client := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return ln.DialContext(ctx)
+			},
+		},
+	}
+
+	respCh := make(chan error, 1)
+	go func() {
+		resp, err := client.Get("http://pipe.local/events")
+		if err != nil {
+			respCh <- err
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		_, err = io.ReadAll(resp.Body)
+		respCh <- err
+	}()
+
+	<-streamReady
+
+	start := time.Now()
+	cancel()
+
+	if err := <-serveErrCh; err != nil {
+		t.Fatalf("Serve returned error during stream drain: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("expected stream to exit immediately on drain, took %v", elapsed)
+	}
+	if err := <-respCh; err != nil {
+		t.Fatalf("SSE client read error on graceful drain: %v", err)
+	}
+	if !onDrainCalled.Load() || !onShutdownSawActiveBudget.Load() {
+		t.Fatalf("expected OnDrain and OnShutdown to run cleanly: onDrain=%v onShutdownBudget=%v",
+			onDrainCalled.Load(), onShutdownSawActiveBudget.Load())
+	}
+}
+
+func TestServerOnShutdownReceivesFreshTimeoutBudgetAfterStalledHTTPDrain(t *testing.T) {
+	t.Parallel()
+
+	handlerEntered := make(chan struct{})
+	releaseStalledHandler := make(chan struct{})
+	defer close(releaseStalledHandler)
+
+	var hookCtxErr error
+	var hookHasDeadline atomic.Bool
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		close(handlerEntered)
+		<-releaseStalledHandler
+	})
+
+	srv := server.New(handler, server.Config{
+		Logger:          slog.New(slog.DiscardHandler),
+		ShutdownTimeout: 40 * time.Millisecond,
+		OnShutdown: []func(context.Context) error{
+			func(ctx context.Context) error {
+				hookCtxErr = ctx.Err()
+				_, ok := ctx.Deadline()
+				hookHasDeadline.Store(ok)
+				return nil
+			},
+		},
+	})
+
+	ln := newPipeListener()
+	defer func() { _ = ln.Close() }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- srv.Serve(ctx, ln)
+	}()
+
+	client := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return ln.DialContext(ctx)
+			},
+		},
+	}
+	go func() {
+		resp, err := client.Get("http://pipe.local/stalled")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+
+	<-handlerEntered
+	cancel()
+
+	serveErr := <-serveErrCh
+	if !errors.Is(serveErr, context.DeadlineExceeded) {
+		t.Fatalf("expected httpServer.Shutdown DeadlineExceeded, got %v", serveErr)
+	}
+	if hookCtxErr != nil || !hookHasDeadline.Load() {
+		t.Fatalf("expected OnShutdown hook to receive fresh unexpired timeout budget, got err=%v hasDeadline=%v",
+			hookCtxErr, hookHasDeadline.Load())
+	}
+}
+
 type pipeAddr struct{}
 
 func (pipeAddr) Network() string { return "pipe" }

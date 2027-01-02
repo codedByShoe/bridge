@@ -88,6 +88,21 @@ type ChangePasswordInput struct {
 
 When `Body` is an optional pointer (`Body *PasswordChangeBody`), `httpx` automatically skips calling `Body.Validate` when the client omits the request body (`in.Body == nil`), and runs it whenever a body is supplied.
 
+For tri-state `httpx.Patch[T]` fields on `PATCH` payloads, guard domain checks with `HasValue()` so omitted (`{}`) and explicit `null` payloads pass cleanly while concrete values report `422` field errors at their exact JSON location:
+
+```go title="Validating httpx.Patch[T] Fields"
+type UpdateLeaseBody struct {
+	ExpiresAt httpx.Patch[string] `json:"expires_at,omitzero"`
+}
+
+func (b *UpdateLeaseBody) Validate(v *httpx.Validator) {
+	if b.ExpiresAt.HasValue() {
+		ts, err := time.Parse(time.RFC3339, b.ExpiresAt.Value)
+		v.Check(err == nil && ts.After(time.Now()), "body.expires_at", "must be a future RFC 3339 timestamp")
+	}
+}
+```
+
 ## Composing Embedded Validators
 
 When an input struct embeds one or more exported `Validatable` mixins (such as `httpx.Pagination` and a shared `FilterMixin`), `httpx` automatically runs each embedded mixin's `Validate(v)`—both when the outer struct has no `Validate` method (even across multiple embedded structs where Go cancels out promoted selectors) *and* when the outer struct defines its own `Validate` method for endpoint-specific filters!

@@ -140,7 +140,7 @@ DROP TABLE IF EXISTS users;
 
 - **Zero-Padded Prefixes (`00001_...`, `00002_...`)**: `sqlc` loads schema files in alphabetical order. `db.Migrate` enforces at startup that alphabetical filename order matches numeric version order—catching unpadded mistakes like `2_users.sql` vs `10_orders.sql` immediately in `go test`.
 - **No Magic Block Annotations**: `bridge/db`'s lexical SQL statement splitter automatically respects semicolons inside quoted strings, comments, `CREATE TRIGGER ... BEGIN ... END;` blocks, and PostgreSQL `$$ ... $$` / `$fn$ ... $fn$` dollar-quoted functions.
-- **Non-Transactional Migrations (`transaction:false`)**: By default, each migration and its `schema_migrations` version record execute atomically inside a transaction. For DDL statements that cannot run inside a transaction (such as PostgreSQL `CREATE INDEX CONCURRENTLY`), add `transaction:false` to the directive line:
+- **Non-Transactional Migrations (`transaction:false`)**: By default, each migration and its `schema_migrations` version record execute atomically inside a transaction. For DDL statements that cannot run inside a transaction—such as PostgreSQL `CREATE INDEX CONCURRENTLY`, or SQLite table-rebuild migrations that toggle `PRAGMA foreign_keys = OFF` (which SQLite ignores inside an active transaction)—add `transaction:false` to the directive line:
 
 ```sql title="internal/db/migrations/00002_concurrent_email_idx.sql"
 -- migrate:up transaction:false
@@ -149,6 +149,8 @@ CREATE INDEX CONCURRENTLY idx_users_email_lower ON users (LOWER(email));
 -- migrate:down transaction:false
 DROP INDEX CONCURRENTLY IF EXISTS idx_users_email_lower;
 ```
+
+- **Backfilling Existing Rows on Schema Evolution**: When a later `0000N_*.sql` migration adds a new column whose business rule applies to rows already present in deployed databases, include an explicit `UPDATE ...` backfill inside `-- migrate:up` rather than relying solely on initial seed scripts that skip existing records.
 
 ### Running `Migrate`, `Status`, and `Rollback`
 

@@ -183,6 +183,7 @@ func (r *Router) Routes() []RouteInfo {
 
 // ServeHTTP implements http.Handler.
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	req = attachRequestAndRouter(req, r)
 	r.mu.RLock()
 	h := r.composed
 	r.mu.RUnlock()
@@ -426,7 +427,8 @@ func registerTyped[In, Out any](
 	jsonOpts := r.jsonOptions
 
 	var core http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		ctx := withRequest(req.Context(), req)
+		req = attachRequest(req)
+		ctx := req.Context()
 
 		in, bindErr := inPlan.bindAndValidate(w, req, maxBody, jsonOpts)
 		if bindErr != nil {

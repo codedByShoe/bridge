@@ -31,11 +31,11 @@
 //
 //   - TypeScript interfaces and type aliases for every Go model, request
 //     payload, query/path/header parameter set, and response body used by your
-//     routes (honoring encoding/json/v2 tags such as omitzero and non-nullable
-//     T[] slices)
+//     routes (honoring encoding/json/v2 tags such as omitzero, non-nullable
+//     T[] slices, and tri-state [httpx.Patch] fields as optional T | null)
 //   - [ApiError] and [FieldError] matching [*httpx.Error] validation and HTTP
 //     error responses
-//   - createApiClient({ fetch, baseUrl, headers }) with a typed method per
-//     route, compatible with both browser components and SvelteKit universal
-//     +page.ts load({ fetch }) functions
+//   - createApiClient({ fetch, baseUrl, headers, csrfCookie, csrfHeader })
+//     with a typed method per route, compatible with both browser components
+//     and SvelteKit universal +page.ts load({ fetch }) functions
 package tsgen

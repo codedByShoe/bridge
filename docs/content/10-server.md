@@ -65,23 +65,27 @@ When `server.Config` fields are left at their zero values, `server.New` applies 
 | `MaxHeaderBytes` | `1 MiB` | Maximum size of incoming HTTP request headers. |
 
 > [!TIP]
-> Serving long-lived **Server-Sent Events (`Stream`)** endpoints? Either pass `WriteTimeout: -1` in `server.Config` to disable the global write deadline, or extend write deadlines selectively inside your streaming handler using `http.NewResponseController(w).SetWriteDeadline(...)`.
+> Serving long-lived **Server-Sent Events (`httpx` `Output.Stream`)** endpoints? `httpx` automatically clears the per-request write deadline when entering `Output.Stream`, while keeping `WriteTimeout` (`30s`) active for ordinary JSON and static endpoints. Inside your streaming loop, select on `<-server.DrainDone(ctx)` alongside `<-ctx.Done()` (or close your event broker in `server.Config.OnDrain`) so active streams close immediately when shutdown begins.
 
-## Graceful Shutdown & Cleanup Hooks
+## Graceful Shutdown, `OnDrain` & `OnShutdown` Hooks
 
 Calling `srv.Run(ctx)` listens for `os.Interrupt` (`SIGINT`) and `syscall.SIGTERM` (as well as parent `ctx` cancellation). When a termination signal arrives:
 
-1. **Stops Accepting New Connections**: The listening socket closes immediately so load balancers stop routing new traffic to the instance.
-2. **Preserves In-Flight Request Contexts**: `server.Server` configures `http.Server.BaseContext` using `context.WithoutCancel(ctx)`. That means active in-flight `sqlc` database queries and outbound API calls are **not** abruptly aborted the millisecond `SIGTERM` arrives—they are given up to `ShutdownTimeout` to finish cleanly and commit their transactions!
-3. **Runs `OnShutdown` Hooks**: Once active HTTP requests have drained, registered `OnShutdown` functions execute sequentially under the remaining shutdown deadline (ideal for closing database pools or flushing telemetry buffers).
+1. **Stops Accepting New Connections & Signals Streams (`DrainDone` + `OnDrain`)**: The listening socket closes, `server.DrainDone(req.Context())` closes immediately for all active requests, and any `Config.OnDrain` callbacks run *before* `http.Server.Shutdown` starts waiting—allowing long-lived SSE brokers and WebSocket hubs to close open streams in milliseconds instead of stalling shutdown.
+2. **Preserves In-Flight Request Contexts**: `server.Server` configures `http.Server.BaseContext` using `context.WithoutCancel(ctx)`. That means active short-lived `sqlc` database queries and outbound API calls are **not** abruptly aborted the millisecond `SIGTERM` arrives—they are given up to `ShutdownTimeout` to finish cleanly and commit their transactions!
+3. **Runs `OnShutdown` Hooks with a Fresh Budget**: Once HTTP connections finish draining (or `ShutdownTimeout` elapses), registered `OnShutdown` functions execute sequentially with a **fresh** `ShutdownTimeout` context budget—guaranteeing background worker flushes and `db.Close` calls never receive an already-expired context if a slow HTTP client took time to drain.
 4. **Clean Return Value**: `http.ErrServerClosed` is filtered automatically so `srv.Run` returns `nil` on a clean graceful shutdown, returning a non-nil error only if port binding failed, active requests exceeded `ShutdownTimeout`, or an `OnShutdown` hook returned an error.
 
-```go title="Registering Database & Telemetry Shutdown Hooks"
+```go title="Registering Stream Drain, Worker & Database Hooks"
 srv := server.New(r, server.Config{
 	Addr:            ":8080",
 	Logger:          logger,
 	ShutdownTimeout: 15 * time.Second,
+	OnDrain: []func(){
+		eventsBroker.Close, // Unblocks active SSE connections before HTTP drain waits
+	},
 	OnShutdown: []func(context.Context) error{
+		telemetryWorker.Stop, // Always receives a fresh 15s context to flush pending writes
 		func(ctx context.Context) error {
 			return dbPool.Close()
 		},
