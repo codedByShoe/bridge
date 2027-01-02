@@ -125,6 +125,7 @@ When a client sends an invalid payload, `httpx` short-circuits before `createUse
 | `config` | Zero-dependency typed environment and `.env` configuration loader | **Available** |
 | `tsgen` | Zero-dependency TypeScript interfaces and typed `fetch` client from `httpx.Router` | **Available** |
 | `db` | SQLite, PostgreSQL, and MySQL connections, production SQLite tuning, embedded SQL migrations, `sqlc` tx helpers | **Available** |
+| `auth` | Zero-dependency `crypto/pbkdf2` password hashing (with timing-safe dummy guard), opaque SHA-256 session tokens, `SessionCookie`, and typed `SessionGuard` / `Require` middlewares | **Available** |
 | `cmd/bridge` | Interactive & flag-driven project scaffolder CLI (`bridge new`, `bridge migrate new`) with `Makefile` & `AGENTS.md` | **Available** |
 
 > [!TIP]
