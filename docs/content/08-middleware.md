@@ -122,6 +122,16 @@ r.Use(middleware.CSRF(middleware.CSRFConfig{
 }))
 ```
 
+When an application also requires defense-in-depth **double-submit cookie** verification alongside `Sec-Fetch-Site` / `Origin`, set `CookieName` on `middleware.CSRFConfig` and pass `csrfCookie` to `createApiClient` in `tsgen`:
+
+```go title="Optional Double-Submit Cookie Mode"
+r.Use(middleware.CSRF(middleware.CSRFConfig{
+	CookieName:     "csrf_token",      // Mints readable SameSite=Lax cookie & checks X-CSRF-Token
+	CookieSecure:   cfg.SecureCookies, // true over HTTPS in production
+	BypassPatterns: []string{"POST /api/v1/webhooks/"},
+}))
+```
+
 ## Cross-Origin Resource Sharing (`CORS`)
 
 When your frontend is hosted on a separate origin from your Go API, configure `middleware.CORS`:

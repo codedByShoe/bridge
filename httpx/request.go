@@ -5,14 +5,16 @@ import (
 	"net/http"
 )
 
-// RequestFromContext retrieves the underlying *http.Request from a handler's context.
-// It returns nil if ctx did not originate from an httpx Router.
+// RequestFromContext retrieves the underlying *http.Request from a handler's
+// or middleware's context. It returns nil if ctx did not originate from an httpx Router.
 func RequestFromContext(ctx context.Context) *http.Request {
 	if ctx == nil {
 		return nil
 	}
-	req, _ := ctx.Value(requestContextKey{}).(*http.Request)
-	return req
+	if holder, ok := ctx.Value(requestContextKey{}).(*requestHolder); ok && holder != nil {
+		return holder.req
+	}
+	return nil
 }
 
 // Default pagination limits applied by [Pagination].
@@ -90,6 +92,24 @@ func (p Pagination) TotalPages(total int64) int {
 
 type requestContextKey struct{}
 
-func withRequest(ctx context.Context, req *http.Request) context.Context {
-	return context.WithValue(ctx, requestContextKey{}, req)
+type requestHolder struct {
+	req *http.Request
+}
+
+func attachRequest(req *http.Request) *http.Request {
+	if RequestFromContext(req.Context()) == req {
+		return req
+	}
+	holder := &requestHolder{}
+	cloned := req.WithContext(context.WithValue(req.Context(), requestContextKey{}, holder))
+	holder.req = cloned
+	return cloned
+}
+
+func attachRequestAndRouter(req *http.Request, r *Router) *http.Request {
+	holder := &requestHolder{}
+	ctx := withRouter(context.WithValue(req.Context(), requestContextKey{}, holder), r)
+	cloned := req.WithContext(ctx)
+	holder.req = cloned
+	return cloned
 }

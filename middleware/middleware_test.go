@@ -288,6 +288,85 @@ func TestCSRFProtectionTrustedOriginsAndBypass(t *testing.T) {
 	}
 }
 
+func TestCSRFDoubleSubmitCookieMode(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Use(middleware.CSRF(middleware.CSRFConfig{
+		CookieName:     "csrf_token",
+		CookieSecure:   true,
+		BypassPatterns: []string{"POST /api/webhooks/stripe"},
+	}))
+	r.Get("/api/me", func(ctx context.Context, _ *httpx.Empty) (*httpx.Empty, error) {
+		return nil, nil
+	})
+	r.Post("/api/flags", func(ctx context.Context, _ *httpx.Empty) (*httpx.Empty, error) {
+		return nil, nil
+	})
+	r.Post("/api/webhooks/stripe", func(ctx context.Context, _ *httpx.Empty) (*httpx.Empty, error) {
+		return nil, nil
+	})
+
+	// 1. Safe GET mints a readable SameSite=Lax Secure csrf_token cookie
+	recGet := httptest.NewRecorder()
+	r.ServeHTTP(recGet, httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if recGet.Code != http.StatusNoContent {
+		t.Fatalf("GET /api/me got %d, want 204", recGet.Code)
+	}
+	var csrfCookie *http.Cookie
+	for _, ck := range recGet.Result().Cookies() {
+		if ck.Name == "csrf_token" {
+			csrfCookie = ck
+		}
+	}
+	if csrfCookie == nil || len(csrfCookie.Value) != 64 || csrfCookie.HttpOnly || !csrfCookie.Secure || csrfCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("unexpected minted CSRF cookie: %+v", csrfCookie)
+	}
+
+	// 2. Subsequent GET with valid cookie does not rotate/overwrite it
+	reqGet2 := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	reqGet2.AddCookie(csrfCookie)
+	recGet2 := httptest.NewRecorder()
+	r.ServeHTTP(recGet2, reqGet2)
+	if len(recGet2.Result().Cookies()) != 0 {
+		t.Fatalf("expected existing valid CSRF cookie not to be rotated on GET")
+	}
+
+	// 3. POST without cookie or header fails with 403 and mints a fresh cookie
+	recMissing := httptest.NewRecorder()
+	r.ServeHTTP(recMissing, httptest.NewRequest(http.MethodPost, "/api/flags", nil))
+	if recMissing.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on missing CSRF cookie, got %d", recMissing.Code)
+	}
+
+	// 4. POST with cookie but wrong header fails with 403
+	reqMismatch := httptest.NewRequest(http.MethodPost, "/api/flags", nil)
+	reqMismatch.AddCookie(csrfCookie)
+	reqMismatch.Header.Set(middleware.DefaultCSRFHeader, strings.Repeat("a", 64))
+	recMismatch := httptest.NewRecorder()
+	r.ServeHTTP(recMismatch, reqMismatch)
+	if recMismatch.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on mismatched CSRF header, got %d", recMismatch.Code)
+	}
+
+	// 5. POST with matching cookie + X-CSRF-Token header succeeds
+	reqValid := httptest.NewRequest(http.MethodPost, "/api/flags", nil)
+	reqValid.AddCookie(csrfCookie)
+	reqValid.Header.Set(middleware.DefaultCSRFHeader, csrfCookie.Value)
+	recValid := httptest.NewRecorder()
+	r.ServeHTTP(recValid, reqValid)
+	if recValid.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 on valid double-submit POST, got %d: %s", recValid.Code, recValid.Body.String())
+	}
+
+	// 6. BypassPatterns skips double-submit check as well
+	recBypass := httptest.NewRecorder()
+	r.ServeHTTP(recBypass, httptest.NewRequest(http.MethodPost, "/api/webhooks/stripe", nil))
+	if recBypass.Code != http.StatusNoContent {
+		t.Fatalf("expected bypassed webhook to succeed without CSRF token, got %d", recBypass.Code)
+	}
+}
+
 func TestCORSPreflightActualAndWildcardCredentialPanic(t *testing.T) {
 	t.Parallel()
 

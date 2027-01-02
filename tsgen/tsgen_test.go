@@ -440,3 +440,103 @@ type patchTicketInput struct {
 	Priority *TicketPriority `query:"priority"`
 	Body     patchTicketPayload
 }
+
+type patchFlagLeaseBody struct {
+	ExpiresAt httpx.Patch[string]         `json:"expires_at,omitzero"`
+	Priority  httpx.Patch[TicketPriority] `json:"priority"`
+	Quota     httpx.Patch[int64]          `json:"quota,string,omitzero"`
+}
+
+type patchFlagLeaseInput struct {
+	ID   int64 `path:"id"`
+	Body patchFlagLeaseBody
+}
+
+func TestHttpxPatchSchemaAndDynamicHeadersCSRFCookieRuntime(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New()
+	r.Get("/flags", func(ctx context.Context, _ *httpx.Empty) (*httpx.Empty, error) {
+		return nil, nil
+	}, httpx.WithOperationID("listFlags"))
+	r.Patch("/flags/{id}", func(ctx context.Context, in *patchFlagLeaseInput) (*httpx.Empty, error) {
+		return nil, nil
+	}, httpx.WithOperationID("updateFlag"))
+
+	raw, err := tsgen.Generate(r)
+	if err != nil {
+		t.Fatalf("tsgen.Generate failed: %v", err)
+	}
+	code := string(raw)
+
+	for _, want := range []string{
+		`headers?: HeadersInit | (() => HeadersInit | undefined);`,
+		`csrfCookie?: string;`,
+		`csrfHeader?: string;`,
+		`expires_at?: string | null;`,
+		`priority?: TicketPriority | null;`,
+		`quota?: string | null;`,
+	} {
+		if !strings.Contains(code, want) {
+			t.Fatalf("expected generated code to contain %q\n--- CODE ---\n%s", want, code)
+		}
+	}
+	if strings.Contains(code, "Set:") || strings.Contains(code, "Value:") || strings.Contains(code, "interface PatchString") {
+		t.Fatalf("expected httpx.Patch[T] not to emit wrapper interface:\n%s", code)
+	}
+
+	nodeBin, lookErr := exec.LookPath("node")
+	if lookErr != nil {
+		return
+	}
+
+	dir := t.TempDir()
+	apiPath := filepath.Join(dir, "api.gen.ts")
+	if err := os.WriteFile(apiPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	runtimeScript := `import assert from "node:assert/strict";
+import { createApiClient } from "./api.gen.ts";
+
+(globalThis as unknown as { document: { cookie: string } }).document = {
+	cookie: "theme=dark; csrf_token=tok_abc_123; other=1",
+};
+
+let seq = 0;
+const calls: Array<{ method?: string; headers: Record<string, string>; body?: unknown }> = [];
+
+const api = createApiClient({
+	csrfCookie: "csrf_token",
+	headers: () => ({ "X-Seq": String(++seq) }),
+	fetch: async (_input, init) => {
+		const h: Record<string, string> = {};
+		new Headers(init?.headers).forEach((v, k) => {
+			h[k] = v;
+		});
+		calls.push({ method: init?.method, headers: h, body: init?.body });
+		return new Response(null, { status: 204 });
+	},
+});
+
+// Safe GET evaluates dynamic headers() but does NOT attach X-CSRF-Token
+await api.listFlags();
+assert.equal(calls[0].headers["x-seq"], "1");
+assert.equal(calls[0].headers["x-csrf-token"], undefined);
+
+// Unsafe PATCH evaluates dynamic headers(), attaches X-CSRF-Token from cookie, and serializes null Patch field
+await api.updateFlag({ id: 7 }, { expires_at: null, priority: "urgent" });
+assert.equal(calls[1].headers["x-seq"], "2");
+assert.equal(calls[1].headers["x-csrf-token"], "tok_abc_123");
+assert.equal(calls[1].body, JSON.stringify({ expires_at: null, priority: "urgent" }));
+`
+	scriptPath := filepath.Join(dir, "run.ts")
+	if err := os.WriteFile(scriptPath, []byte(runtimeScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, runErr := exec.Command(nodeBin, scriptPath).CombinedOutput()
+	if runErr != nil {
+		t.Fatalf("Node runtime verification failed: %v\n%s", runErr, string(out))
+	}
+}

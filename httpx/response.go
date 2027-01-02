@@ -382,6 +382,7 @@ func (p *outputPlan[Out]) writeResponse(
 			w.WriteHeader(status)
 			return nil
 		}
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 		if p.hasStatus && int(outVal.FieldByIndex(p.statusIndex).Int()) != 0 {
 			w.WriteHeader(status)
 		}

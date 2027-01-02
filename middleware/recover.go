@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -56,7 +55,7 @@ func Recover(cfg ...RecoverConfig) func(http.Handler) http.Handler {
 				logger.ErrorContext(req.Context(), "http panic recovered", attrs...)
 
 				if !tracker.wroteHeader {
-					writeHTTPError(w, req, httpx.InternalError(nil))
+					httpx.WriteError(w, req, httpx.InternalError(nil))
 				}
 			}()
 
@@ -82,20 +81,4 @@ func (r *recoverResponseWriter) Write(b []byte) (int, error) {
 
 func (r *recoverResponseWriter) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
-}
-
-func writeHTTPError(w http.ResponseWriter, req *http.Request, e *httpx.Error) {
-	data, err := json.Marshal(e)
-	status := e.Status
-	if err != nil || status < 400 || status > 599 {
-		data = []byte(`{"title":"Internal Server Error","status":500}`)
-		status = http.StatusInternalServerError
-	}
-	w.Header().Set("Content-Type", httpx.ErrorMediaType)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	if req != nil && req.Method == http.MethodHead {
-		return
-	}
-	_, _ = w.Write(data)
 }

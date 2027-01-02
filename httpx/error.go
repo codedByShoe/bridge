@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -108,6 +109,20 @@ func InternalError(cause error) *Error {
 		Status: http.StatusInternalServerError,
 		Cause:  cause,
 	}
+}
+
+// WriteError serializes err as an RFC 9457 application/problem+json response.
+// If err wraps an *Error, its status, title, detail, and field errors are written;
+// otherwise a safe 500 Internal Server Error response is written without leaking
+// internal error details.
+func WriteError(w http.ResponseWriter, req *http.Request, err error) {
+	var httpErr *Error
+	if target, ok := errors.AsType[*Error](err); ok && target != nil {
+		httpErr = target
+	} else {
+		httpErr = InternalError(err)
+	}
+	writeError(w, req, httpErr, nil)
 }
 
 // Error returns a diagnostic string representation suitable for logs and tests.

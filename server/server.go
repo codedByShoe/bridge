@@ -64,8 +64,16 @@ type Config struct {
 	// TLSConfig enables HTTPS when non-nil.
 	TLSConfig *tls.Config
 
+	// OnDrain registers functions executed immediately when graceful shutdown
+	// begins, before http.Server.Shutdown waits for active connections to close.
+	// Use OnDrain to close long-lived SSE brokers or WebSocket hubs so open
+	// streams exit promptly.
+	OnDrain []func()
+
 	// OnShutdown registers cleanup functions executed in order after in-flight
-	// HTTP requests finish draining.
+	// HTTP requests finish draining (for example, flushing background workers
+	// and closing database pools). Each hook run receives a fresh ShutdownTimeout
+	// context budget independent of HTTP connection draining.
 	OnShutdown []func(context.Context) error
 }
 
@@ -74,10 +82,23 @@ type Server struct {
 	httpServer      *http.Server
 	logger          *slog.Logger
 	shutdownTimeout time.Duration
+	onDrain         []func()
 	onShutdown      []func(context.Context) error
 
 	mu        sync.RWMutex
 	boundAddr string
+}
+
+// DrainDone returns a channel that is closed immediately when the enclosing
+// Server begins graceful shutdown. If ctx did not originate from a bridge
+// Server (for example, in unit tests using httptest), DrainDone returns nil,
+// which blocks forever safely in a select statement.
+func DrainDone(ctx context.Context) <-chan struct{} {
+	if ctx == nil {
+		return nil
+	}
+	ch, _ := ctx.Value(drainChanContextKey{}).(<-chan struct{})
+	return ch
 }
 
 // New constructs a Server wrapping handler with production timeout defaults.
@@ -130,6 +151,7 @@ func New(handler http.Handler, cfg ...Config) *Server {
 		httpServer:      httpSrv,
 		logger:          logger,
 		shutdownTimeout: shutdownTimeout,
+		onDrain:         slices.Clone(c.OnDrain),
 		onShutdown:      slices.Clone(c.OnShutdown),
 	}
 }
@@ -169,8 +191,10 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	s.mu.Unlock()
 
 	// Preserve context values for handlers without canceling active in-flight
-	// database queries the instant shutdown begins; ShutdownTimeout governs draining.
-	baseCtx := context.WithoutCancel(ctx)
+	// database queries the instant shutdown begins; ShutdownTimeout governs draining,
+	// while DrainDone notifies long-lived streaming handlers immediately.
+	drainCh := make(chan struct{})
+	baseCtx := withDrainDone(context.WithoutCancel(ctx), drainCh)
 	s.httpServer.BaseContext = func(net.Listener) context.Context {
 		return baseCtx
 	}
@@ -197,17 +221,23 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		return err
 
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), s.shutdownTimeout)
-		defer cancel()
-
 		s.logger.Info("http server shutting down",
 			slog.String("addr", bound),
 			slog.Duration("timeout", s.shutdownTimeout),
 		)
 
-		shutdownErr := s.httpServer.Shutdown(shutdownCtx)
+		close(drainCh)
+		s.runDrainHooks()
+
+		drainCtx, cancelDrain := context.WithTimeout(context.Background(), s.shutdownTimeout)
+		shutdownErr := s.httpServer.Shutdown(drainCtx)
+		cancelDrain()
+
 		serveErr := <-errCh
-		hookErr := s.runShutdownHooks(shutdownCtx)
+
+		hookCtx, cancelHooks := context.WithTimeout(context.Background(), s.shutdownTimeout)
+		hookErr := s.runShutdownHooks(hookCtx)
+		cancelHooks()
 
 		s.logger.Info("http server stopped", slog.String("addr", bound))
 		return errors.Join(shutdownErr, serveErr, hookErr)
@@ -229,6 +259,20 @@ func (s *Server) Addr() string {
 // HTTPServer returns the underlying standard library *http.Server for advanced customization.
 func (s *Server) HTTPServer() *http.Server {
 	return s.httpServer
+}
+
+type drainChanContextKey struct{}
+
+func withDrainDone(ctx context.Context, ch <-chan struct{}) context.Context {
+	return context.WithValue(ctx, drainChanContextKey{}, ch)
+}
+
+func (s *Server) runDrainHooks() {
+	for _, hook := range s.onDrain {
+		if hook != nil {
+			hook()
+		}
+	}
 }
 
 func (s *Server) runShutdownHooks(ctx context.Context) error {

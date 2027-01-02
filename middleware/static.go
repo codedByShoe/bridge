@@ -68,7 +68,7 @@ func StaticHandler(cfg StaticConfig) http.Handler {
 		if eng.tryServe(w, req) {
 			return
 		}
-		writeHTTPError(w, req, httpx.NotFound("no route matches "+req.Method+" "+req.URL.Path))
+		httpx.WriteError(w, req, httpx.NotFound("no route matches "+req.Method+" "+req.URL.Path))
 	})
 }
 
@@ -294,7 +294,7 @@ func (e *staticEngine) serveFile(
 
 	data, err := io.ReadAll(file)
 	if err != nil {
-		writeHTTPError(w, req, httpx.InternalError(err))
+		httpx.WriteError(w, req, httpx.InternalError(err))
 		return
 	}
 	if hdr.Get("Content-Type") == "" {

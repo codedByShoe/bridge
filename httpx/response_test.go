@@ -7,13 +7,16 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/codedbyshoe/bridge/httpx"
+	"github.com/codedbyshoe/bridge/server"
 )
 
 type itemDTO struct {
@@ -280,5 +283,123 @@ func TestResponseCustomStatusHeadersAndJSONOptions(t *testing.T) {
 	r.ServeHTTP(recPing, httptest.NewRequest(http.MethodGet, "/ping", nil))
 	if recPing.Code != http.StatusOK {
 		t.Fatalf("got status %d, want 200", recPing.Code)
+	}
+}
+
+func TestOutputStreamClearsServerWriteTimeout(t *testing.T) {
+	t.Parallel()
+
+	r := httpx.New(httpx.WithLogger(slog.New(slog.DiscardHandler)))
+	r.Get("/events", func(ctx context.Context, _ *httpx.Empty) (*streamOutput, error) {
+		return &streamOutput{
+			ContentType: "text/event-stream",
+			Stream: func(w http.ResponseWriter) error {
+				ctrl := http.NewResponseController(w)
+				for _, msg := range []string{"one", "two", "three"} {
+					if _, err := io.WriteString(w, "data: "+msg+"\n\n"); err != nil {
+						return err
+					}
+					if err := ctrl.Flush(); err != nil {
+						return err
+					}
+					time.Sleep(35 * time.Millisecond)
+				}
+				return nil
+			},
+		}, nil
+	})
+
+	// Configure a short 40ms Server WriteTimeout while the stream runs >100ms.
+	srv := server.New(r, server.Config{
+		Logger:       slog.New(slog.DiscardHandler),
+		WriteTimeout: 40 * time.Millisecond,
+	})
+
+	ln := newInMemoryListener()
+	defer func() { _ = ln.Close() }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serveDone := make(chan error, 1)
+	go func() {
+		serveDone <- srv.Serve(ctx, ln)
+	}()
+
+	client := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return ln.Dial(ctx)
+			},
+		},
+	}
+
+	resp, err := client.Get("http://pipe.local/events")
+	if err != nil {
+		t.Fatalf("GET /events failed: %v", err)
+	}
+	body, readErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if readErr != nil {
+		t.Fatalf("expected Output.Stream to survive past Server WriteTimeout, got read error: %v", readErr)
+	}
+	want := "data: one\n\ndata: two\n\ndata: three\n\n"
+	if string(body) != want {
+		t.Fatalf("got stream body %q, want %q", string(body), want)
+	}
+
+	cancel()
+	if err := <-serveDone; err != nil {
+		t.Fatalf("server shutdown error: %v", err)
+	}
+}
+
+type inMemoryAddr struct{}
+
+func (inMemoryAddr) Network() string { return "pipe" }
+func (inMemoryAddr) String() string  { return "pipe:0" }
+
+type inMemoryListener struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newInMemoryListener() *inMemoryListener {
+	return &inMemoryListener{
+		conns:  make(chan net.Conn),
+		closed: make(chan struct{}),
+	}
+}
+
+func (l *inMemoryListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *inMemoryListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *inMemoryListener) Addr() net.Addr { return inMemoryAddr{} }
+
+func (l *inMemoryListener) Dial(ctx context.Context) (net.Conn, error) {
+	c1, c2 := net.Pipe()
+	select {
+	case l.conns <- c2:
+		return c1, nil
+	case <-l.closed:
+		_ = c1.Close()
+		_ = c2.Close()
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		_ = c1.Close()
+		_ = c2.Close()
+		return nil, ctx.Err()
 	}
 }

@@ -33,6 +33,9 @@ Always run build, codegen, migration, and verification workflows through `make` 
 
 - **Single Router Factory**: Register all routes inside `internal/routes` (`routes.New(deps)`) returning `*httpx.Router`[[if .HasFrontend]] so both `cmd/server` and `cmd/tsgen` share the exact same route definitions[[end]].
 - **Typed Handler Signature**: Every API endpoint—including CSV/text/binary exports via `header:"Content-Type"` and `Body string` / `Body []byte`—uses `func(ctx context.Context, in *Input) (*Output, error)` with explicit `httpx.WithOperationID("...")`.
+- **Authentication, RBAC & CSRF Guards**: Attach authentication and role checks as group or route middleware via `httpx.Guard(func(ctx context.Context, req *http.Request) (context.Context, error) { ... })` so `401`/`403` checks execute *before* `400`/`422` body decoding and validation. Use `middleware.CSRF()` (adding `CookieName: "csrf_token"` in `middleware.CSRFConfig` + `csrfCookie: "csrf_token"` in `createApiClient` when double-submit cookie verification is required).
+- **Tri-State `PATCH` Fields (`httpx.Patch[T]`)**: When a `PATCH` JSON field must distinguish omitted (`{}`) from explicit `null` (`{"expires_at": null}`) and a concrete value, use `httpx.Patch[T]` (`in.Body.ExpiresAt.HasValue()`, `in.Body.ExpiresAt.Apply(existing)`). `tsgen` automatically emits `field?: T | null` without custom wrapper structs.
+- **Streaming & Graceful Shutdown**: `Output.Stream` automatically clears `server.DefaultWriteTimeout`. Inside long-lived streaming loops, select on both `<-ctx.Done()` and `<-server.DrainDone(ctx)` (and register broker/hub close hooks in `server.Config.OnDrain`, keeping background worker flushes and `db.Close` in `server.Config.OnShutdown`).
 - **Pagination**: Embed `httpx.Pagination` in list inputs and use `in.Limit64()`, `in.Offset64()`, and `in.TotalPages(total)`. Embedded `httpx.Pagination` bounds (default max `per_page = 500`) run automatically even when `Input` also defines its own `Validate(v *httpx.Validator)`; call `in.Pagination.ValidateMax(v, customMax)` when a route needs a different bound.
 - **Plain-Go Validation**: Implement `func (in *CreateInput) Validate(v *httpx.Validator)` using `v.Check(cond, "body.field", "message")`. Note that `httpx` automatically invokes `Validate` on `Input`, embedded `Validatable` mixins, and `Input.Body` (and deduplicates identical `(location, message)` pairs). Never add third-party struct-tag validator libraries.
 [[- if .HasFrontend]]
@@ -55,7 +58,8 @@ Always run build, codegen, migration, and verification workflows through `make` 
 [[- else]]
   - Create migrations with `make migrate-new name=add_something` (zero-padded `00002_add_something.sql`). Once deployed, never edit already-applied migrations; add a new one.
 [[- end]]
-  - Use `-- migrate:up` and `-- migrate:down` section markers (`-- migrate:up transaction:false` when non-transactional DDL is required).
+  - Use `-- migrate:up` and `-- migrate:down` section markers (`-- migrate:up transaction:false` when non-transactional DDL is required, including SQLite table rebuilds that use `PRAGMA foreign_keys = OFF`, since SQLite ignores `PRAGMA foreign_keys` inside transactions).
+  - When adding new columns or flags to already-deployed tables in a `0000N_*.sql` migration, backfill existing rows with `UPDATE ...` statements inside the migration itself—do not rely solely on seeders that skip existing rows.
   - `sqlc.yaml` reads `internal/db/migrations` directly (`sql_package: "database/sql"`). Never maintain a duplicate `schema.sql` and never hand-edit `internal/db/dbgen/`.
 - **Transactions & Constraint Errors**:
   - Wrap multi-query writes in `db.WithTx(ctx, sqlDB, queries, fn)` or `db.WithTxResult(ctx, sqlDB, queries, fn)`—always calling methods on the callback's tx-scoped `q` (never the outer `deps.Queries`, which would deadlock a single-connection SQLite pool).

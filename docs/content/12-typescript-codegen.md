@@ -66,6 +66,7 @@ Run it with `go run ./cmd/tsgen` (or wire a `//go:generate go run ./cmd/tsgen` d
 | `*T` | `T \| null` | Nullable pointer value |
 | `Field T` + `json:",omitzero"` | `field?: T` | Optional property omitted when zero |
 | `Field *T` + `json:",omitzero"` | `field?: T \| null` | Both optional and nullable |
+| `httpx.Patch[T]` | `field?: T \| null` | Tri-state `PATCH` field (`undefined` omitted, `null`, or `T`) |
 | `map[string]V` | `Record<string, V>` | Or `Partial<Record<K, V>>` for typed string-union keys |
 | `Page[User]` (generic struct) | `export interface PageUser` | Deterministic identifier derived from type arguments |
 | `[]byte` / `io.Reader` response `Body` | `Promise<ArrayBuffer>` | Raw binary download via `res.arrayBuffer()` |
@@ -116,9 +117,12 @@ err := tsgen.WriteFile("web/src/lib/api.gen.ts", router, tsgen.Config{
 
 Path segments are automatically URI-encoded with `encodeURIComponent`, multi-segment wildcards (`{filepath...}`) encode each segment while preserving `/` separators, and `nil`/`undefined` query or header values are omitted cleanly.
 
-## Using the Client in SvelteKit
+## Using the Client in SvelteKit (Dynamic Headers & CSRF)
 
-Because `createApiClient` accepts `{ fetch, baseUrl, headers }`, it works seamlessly inside SvelteKit's universal `+page.ts` `load({ fetch })` functions (inheriting SvelteKit's relative URL resolution, cookie forwarding, and prerendering support) as well as interactive Svelte 5 event handlers:
+Because `createApiClient` accepts `{ fetch, baseUrl, headers, csrfCookie, csrfHeader }`, it works seamlessly inside SvelteKit's universal `+page.ts` `load({ fetch })` functions as well as interactive Svelte 5 event handlers:
+
+- **`headers`**: Accepts either static `HeadersInit` or a per-request function `() => HeadersInit | undefined` (useful for dynamic bearer tokens or active workspace headers).
+- **`csrfCookie`**: When paired with `middleware.CSRF(middleware.CSRFConfig{CookieName: "csrf_token"})`, passing `createApiClient({ csrfCookie: "csrf_token" })` automatically reads the browser cookie and attaches `X-CSRF-Token` (customizable via `csrfHeader`) on unsafe requests (`POST`, `PUT`, `PATCH`, `DELETE`) without requiring a custom `fetch` wrapper.
 
 ```ts title="web/src/routes/users/+page.ts"
 import { createApiClient } from '$lib/api.gen';

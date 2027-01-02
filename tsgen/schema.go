@@ -14,6 +14,8 @@ import (
 	"github.com/codedbyshoe/bridge/httpx"
 )
 
+const httpxPkgPath = "github.com/codedbyshoe/bridge/httpx"
+
 var (
 	tsTypeInterface   = reflect.TypeFor[TSType]()
 	timeType          = reflect.TypeFor[time.Time]()
@@ -259,6 +261,14 @@ func (b *schemaBuilder) resolveJSONType(t reflect.Type) string {
 		return mapped
 	}
 
+	if elemType, isPatch := unwrapHttpxPatchType(t); isPatch {
+		inner := b.resolveJSONType(elemType)
+		if inner == "unknown" || strings.HasSuffix(inner, " | null") {
+			return inner
+		}
+		return inner + " | null"
+	}
+
 	if t == timeType {
 		return "string"
 	}
@@ -396,7 +406,8 @@ func (b *schemaBuilder) collectStructProps(t reflect.Type) []propSpec {
 			}
 			seen[wireName] = true
 
-			optional := hasTagOption(opts, "omitzero") || hasTagOption(opts, "omitempty")
+			_, isPatch := unwrapHttpxPatchType(f.Type)
+			optional := isPatch || hasTagOption(opts, "omitzero") || hasTagOption(opts, "omitempty")
 			tsFieldType := b.resolveFieldJSONType(f.Type, opts)
 
 			props = append(props, propSpec{
@@ -413,6 +424,20 @@ func (b *schemaBuilder) collectStructProps(t reflect.Type) []propSpec {
 
 func (b *schemaBuilder) resolveFieldJSONType(ft reflect.Type, opts []string) string {
 	stringified := hasTagOption(opts, "string") || hasTagOptionPrefix(opts, "format:")
+	if elemType, isPatch := unwrapHttpxPatchType(ft); isPatch {
+		base := elemType
+		if base.Kind() == reflect.Pointer {
+			base = base.Elem()
+		}
+		if stringified && isNumericOrBoolOrTime(base) {
+			return "string | null"
+		}
+		inner := b.resolveJSONType(elemType)
+		if inner == "unknown" || strings.HasSuffix(inner, " | null") {
+			return inner
+		}
+		return inner + " | null"
+	}
 	if stringified {
 		base := ft
 		isPtr := false
@@ -594,6 +619,20 @@ func formatInlineObject(props []propSpec) string {
 	}
 	b.WriteString(" }")
 	return b.String()
+}
+
+func unwrapHttpxPatchType(t reflect.Type) (reflect.Type, bool) {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || t.PkgPath() != httpxPkgPath || !strings.HasPrefix(t.Name(), "Patch[") {
+		return nil, false
+	}
+	valField, ok := t.FieldByName("Value")
+	if !ok {
+		return nil, false
+	}
+	return valField.Type, true
 }
 
 func upperFirst(s string) string {
